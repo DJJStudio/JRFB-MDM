@@ -2,15 +2,15 @@ package com.office.mdm.agent
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.text.InputType
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -21,6 +21,7 @@ import com.office.mdm.PW_INPUT
 import com.office.mdm.Prefs
 import com.office.mdm.askText
 import com.office.mdm.button
+import com.office.mdm.dp
 import com.office.mdm.input
 import com.office.mdm.localIp
 import com.office.mdm.row
@@ -38,8 +39,45 @@ class AgentSetupActivity : AppCompatActivity() {
     private val admin by lazy { ComponentName(this, AdminReceiver::class.java) }
     private val dpm by lazy { getSystemService(DevicePolicyManager::class.java) }
 
+    private var uiReady = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // เครื่องบริษัท: agent ต้องทำงานเองแม้พนักงานยังไม่ผ่านด่านรหัส
+        if (Prefs.pinHash(this).isNotEmpty() && AgentService.instance == null) {
+            Prefs.setAgentEnabled(this, true)
+            AgentService.start(this)
+        }
+        // ล็อกหน้าตั้งค่า: ต้องใส่รหัสผ่านก่อน (กันพนักงานเข้ามาปิด/แก้ไข) — เฉพาะ IT เข้าได้
+        if (Prefs.pinHash(this).isNotEmpty()) promptGate() else buildUi()
+    }
+
+    /** ด่านรหัสผ่านก่อนเข้าหน้าตั้งค่า */
+    private fun promptGate() {
+        if (!uiReady) setContentView(LinearLayout(this).apply { setBackgroundColor(Color.parseColor("#0D1117")) })
+        val pad = dp(20)
+        val et = EditText(this).apply { hint = "รหัสผ่าน"; inputType = PW_INPUT; setPadding(pad, pad, pad, pad) }
+        val d = android.app.AlertDialog.Builder(this)
+            .setTitle("🔒 JRFB MDM — เฉพาะ IT")
+            .setMessage("ใส่รหัสผ่านเพื่อเข้าหน้าตั้งค่า")
+            .setView(et)
+            .setCancelable(false)
+            .setPositiveButton("เข้า", null)
+            .setNeutralButton("ลืมรหัสผ่าน", null)
+            .setNegativeButton("ออก") { _, _ -> finish() }
+            .create()
+        d.setOnShowListener {
+            d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (Prefs.checkPin(this, et.text.toString())) { d.dismiss(); buildUi() }
+                else { toast("รหัสผ่านไม่ถูกต้อง"); et.setText("") }
+            }
+            d.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener { d.dismiss(); forgotPassword() }
+        }
+        d.show()
+    }
+
+    private fun buildUi() {
+        uiReady = true
         screen {
             text("เครื่องพนักงาน (Agent)", 22f, true)
             head = text("")
@@ -48,6 +86,8 @@ class AgentSetupActivity : AppCompatActivity() {
             val name = input("เช่น ACC-01 / คุณสมชาย", Prefs.deviceName(this@AgentSetupActivity))
             text("รหัสผ่านสำหรับให้ IT เชื่อมต่อ / ปลดล็อกแอป (อย่างน้อย 4 ตัว)", bold = true)
             val pin = input(if (Prefs.pinHash(this@AgentSetupActivity).isEmpty()) "ตั้งรหัสผ่าน" else "•••• (เว้นว่าง = ใช้รหัสเดิม)", "", PW_INPUT)
+            text("รหัสกู้คืน (IT เก็บไว้เอง — ไว้ใช้ยามลืมรหัสผ่าน; เว้นว่าง = ไม่เปลี่ยน)", bold = true)
+            val rec = input(if (Prefs.recoveryHash(this@AgentSetupActivity).isEmpty()) "ตั้งรหัสกู้คืน" else "•••• (ตั้งไว้แล้ว)", "", PW_INPUT)
             button("💾 บันทึก") {
                 val ctx = this@AgentSetupActivity
                 val p = pin.text.toString().trim()
@@ -56,6 +96,8 @@ class AgentSetupActivity : AppCompatActivity() {
                     Prefs.setPin(ctx, p)
                     pin.setText("")
                 }
+                val r = rec.text.toString().trim()
+                if (r.isNotEmpty()) { Prefs.setRecovery(ctx, r); rec.setText("") }
                 val n = name.text.toString().trim()
                 if (n.isNotEmpty()) Prefs.setDeviceName(ctx, n)
                 toast("บันทึกแล้ว")
@@ -66,7 +108,7 @@ class AgentSetupActivity : AppCompatActivity() {
                 }
                 status.postDelayed({ refresh() }, 400)
             }
-            button("ลืมรหัสผ่าน? (รีเซ็ตด้วยการปลดล็อกเครื่อง)") { forgotPassword() }
+            button("ลืมรหัสผ่าน?") { forgotPassword() }
 
             text("\nAgent ทำงานอัตโนมัติ (เปิดเครื่องก็เริ่มเอง) — เครื่องบริษัท IT ควบคุมได้เลย", 13f)
             text("\nสิทธิ์ที่ต้องอนุญาต", 17f, true)
@@ -86,30 +128,33 @@ class AgentSetupActivity : AppCompatActivity() {
         }
     }
 
-    /** ลืมรหัสผ่าน: ยืนยันว่าถือเครื่องจริงด้วยการปลดล็อกเครื่อง แล้วล้างรหัสเดิม */
+    /** ลืมรหัสผ่าน: ต้องใส่ "รหัสกู้คืน" ที่ IT ตั้งไว้ พนักงานรีเซ็ตเองไม่ได้ */
     private fun forgotPassword() {
-        val km = getSystemService(KeyguardManager::class.java)
-        val clear = {
-            Prefs.setPin(this, "")
-            toast("ล้างรหัสผ่านแล้ว — ตั้งรหัสใหม่ได้เลย")
-            refresh()
+        if (Prefs.recoveryHash(this).isEmpty()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("รีเซ็ตรหัสผ่านไม่ได้")
+                .setMessage("เครื่องนี้ยังไม่ได้ตั้ง \"รหัสกู้คืน\" ไว้ พนักงานจึงรีเซ็ตเองไม่ได้ (ตั้งใจให้ปลอดภัย)\n\nฝ่าย IT รีเซ็ตได้ด้วย adb ผ่านสาย USB:\nadb shell pm clear $packageName\nแล้วตั้งค่าเครื่องใหม่")
+                .setCancelable(false)
+                .setPositiveButton("เข้าใจแล้ว") { _, _ -> if (!uiReady) promptGate() }
+                .show()
+            return
         }
-        if (km.isDeviceSecure) {
-            val i = km.createConfirmDeviceCredentialIntent("ยืนยันตัวตน", "ปลดล็อกเครื่องเพื่อรีเซ็ตรหัสผ่าน JRFB MDM")
-            if (i != null) resetLauncher.launch(i) else clear()
-        } else {
-            clear() // เครื่องไม่ได้ตั้งล็อก = ถือเครื่องอยู่จริง
-        }
-    }
-
-    private val resetLauncher = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { r ->
-        if (r.resultCode == RESULT_OK) {
-            Prefs.setPin(this, "")
-            toast("ล้างรหัสผ่านแล้ว — ตั้งรหัสใหม่ได้เลย")
-            refresh()
-        } else toast("ยืนยันตัวตนไม่สำเร็จ")
+        val pad = dp(20)
+        val et = EditText(this).apply { hint = "รหัสกู้คืน (IT)"; inputType = PW_INPUT; setPadding(pad, pad, pad, pad) }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("ลืมรหัสผ่าน")
+            .setMessage("ใส่รหัสกู้คืนที่ IT ตั้งไว้ เพื่อล้างรหัสผ่านเดิม")
+            .setView(et)
+            .setCancelable(false)
+            .setPositiveButton("รีเซ็ต") { _, _ ->
+                if (Prefs.checkRecovery(this, et.text.toString())) {
+                    Prefs.setPin(this, "")
+                    toast("ล้างรหัสผ่านแล้ว — ตั้งรหัสใหม่ได้เลย")
+                    if (uiReady) refresh() else buildUi()
+                } else { toast("รหัสกู้คืนไม่ถูกต้อง"); if (!uiReady) promptGate() }
+            }
+            .setNegativeButton("ยกเลิก") { _, _ -> if (!uiReady) promptGate() }
+            .show()
     }
 
     private fun checkUpdate() {
@@ -142,6 +187,7 @@ class AgentSetupActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!uiReady) return // ยังไม่ผ่านด่านรหัส — อย่าแตะ UI ที่ยังไม่สร้าง
         autoStart() // เครื่องบริษัท: agent ทำงานเองเสมอเมื่อมีรหัสผ่านแล้ว
         refresh()
     }

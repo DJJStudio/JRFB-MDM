@@ -22,6 +22,12 @@
     transition:.15s;box-shadow:0 6px 20px #1f6feb55}
   .btn:hover{background:var(--blue2);transform:translateY(-1px)}
   .btn[aria-disabled=true]{background:#30363d;box-shadow:none;cursor:not-allowed;pointer-events:none}
+  .btn2{background:#21262d;box-shadow:none;border:1px solid var(--line);font-size:16px;padding:13px 22px}
+  .btn2:hover{background:#2d333b}
+  .dls{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+  .dlcol{flex:1;min-width:200px;display:flex;flex-direction:column;align-items:center;gap:8px}
+  .dlcol .btn{width:100%;justify-content:center}
+  .dlcol .note{margin-top:0}
   .note{color:var(--mut);font-size:12px;margin-top:12px}
   .feat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:26px;text-align:left}
   .feat div{background:#0d1117;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14px}
@@ -41,9 +47,17 @@
     <div class="sub">รีโมท · ดูหน้าจอ · จัดการไฟล์ เครื่องในออฟฟิศ</div>
     <div class="ver" id="ver">กำลังตรวจเวอร์ชันล่าสุด…</div>
 
-    <a class="btn" id="dl" href="#">⬇ ดาวน์โหลด APK</a>
-    <div class="note">สำหรับ Android 10 ขึ้นไป · ติดตั้งแบบ sideload (เปิด "ติดตั้งจากแหล่งที่ไม่รู้จัก")</div>
-    <div style="margin-top:14px"><a id="dlLite" href="#" style="color:#58a6ff;font-size:14px">⬇ เวอร์ชัน Lite สำหรับ Android 4 (ล็อกแอป/ล็อกจอ/ข้อมูลเครื่อง)</a></div>
+    <div class="dls">
+      <div class="dlcol">
+        <a class="btn" id="dl" href="#">⬇ ดาวน์โหลดตัวเต็ม</a>
+        <div class="note">Android 10 ขึ้นไป · รีโมท/ดูจอ/ไฟล์/ล็อกแอป ครบ</div>
+      </div>
+      <div class="dlcol">
+        <a class="btn btn2" id="dlLite" href="#">⬇ ดาวน์โหลด Lite</a>
+        <div class="note">Android 4.0+ (เครื่องเก่า) · ล็อกแอป/ล็อกจอ/ข้อมูลเครื่อง</div>
+      </div>
+    </div>
+    <div class="note" style="margin-top:14px">ติดตั้งแบบ sideload — เปิด "ติดตั้งจากแหล่งที่ไม่รู้จัก" ก่อน</div>
 
     <div class="feat">
       <div><b>🖥 ดูหน้าจอสด</b>IT ดูจอเครื่องได้แบบเรียลไทม์</div>

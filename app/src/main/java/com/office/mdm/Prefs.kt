@@ -17,6 +17,11 @@ object Prefs {
     fun setPin(c: Context, pin: String) = p(c).edit().putString("pin_hash", sha256(pin)).apply()
     fun checkPin(c: Context, pin: String) = pinHash(c).isNotEmpty() && sha256(pin) == pinHash(c)
 
+    /** รหัสกู้คืนของ IT (เก็บเฉพาะ hash) — ใช้รีเซ็ตรหัสผ่านเมื่อลืม พนักงานไม่รู้รหัสนี้ */
+    fun recoveryHash(c: Context): String = p(c).getString("recovery_hash", "") ?: ""
+    fun setRecovery(c: Context, key: String) = p(c).edit().putString("recovery_hash", sha256(key)).apply()
+    fun checkRecovery(c: Context, key: String) = recoveryHash(c).isNotEmpty() && sha256(key) == recoveryHash(c)
+
     fun agentEnabled(c: Context) = p(c).getBoolean("agent_on", false)
     fun setAgentEnabled(c: Context, on: Boolean) = p(c).edit().putBoolean("agent_on", on).apply()
 

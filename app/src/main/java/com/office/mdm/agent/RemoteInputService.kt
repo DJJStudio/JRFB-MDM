@@ -22,6 +22,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -57,6 +58,7 @@ class RemoteInputService : AccessibilityService() {
     private val unlocked = HashMap<String, Long>()
     private var lastPkg: String? = null
     private var launcherPkgs: Set<String> = emptySet()
+    private var imePkgs: Set<String> = emptySet()
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
@@ -69,7 +71,13 @@ class RemoteInputService : AccessibilityService() {
         instance = this
         wm = getSystemService(WindowManager::class.java)
         launcherPkgs = resolveLaunchers()
+        imePkgs = resolveImePackages()
         runCatching { registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
+        // เริ่ม Agent อัตโนมัติเมื่อ Accessibility ถูกผูก (ระบบผูกให้เองตั้งแต่บูต)
+        // วิธีนี้เชื่อถือได้กว่า BOOT_COMPLETED บนรอมที่ชอบฆ่าแอปพื้นหลัง
+        if (Prefs.role(this) == "agent" && Prefs.agentEnabled(this) && AgentService.instance == null) {
+            runCatching { AgentService.start(this) }
+        }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -109,10 +117,22 @@ class RemoteInputService : AccessibilityService() {
         packageManager.queryIntentActivities(i, 0).map { it.activityInfo.packageName }.toSet()
     }.getOrDefault(emptySet())
 
+    /** แพ็กเกจของคีย์บอร์ด (IME) ทั้งหมด — ต้องข้าม ไม่งั้นแป้นพิมพ์เด้งขึ้นจะทำให้ล็อกวนไม่เลิก */
+    private fun resolveImePackages(): Set<String> = runCatching {
+        getSystemService(InputMethodManager::class.java)
+            .inputMethodList.map { it.packageName }.toSet()
+    }.getOrDefault(emptySet())
+
     private fun checkAppLock(pkg: String) {
-        if (pkg == packageName) return
-        if (lockView != null && pkg != lockedPkg) removeLock()
-        if (pkg.contains("systemui") || pkg in launcherPkgs) { lastPkg = pkg; return }
+        if (pkg.isEmpty() || pkg == packageName) return   // แอป/หน้าล็อกของเราเอง
+        if (pkg in imePkgs) return                        // คีย์บอร์ดเด้งขึ้น -> คงหน้าล็อกไว้
+        if (pkg.contains("systemui")) return              // แถบสถานะ/ปุ่มนำทาง/ไดอะล็อกระบบ
+        // ถึงหน้าต่างของแอปจริง ๆ แล้ว
+        if (lockView != null) {
+            if (pkg == lockedPkg) return                  // ยังอยู่แอปที่ล็อก -> คงหน้าล็อก
+            removeLock()                                  // เปลี่ยนไปแอปอื่น -> เอาหน้าล็อกเดิมออก
+        }
+        if (pkg in launcherPkgs) { lastPkg = pkg; return }
         val locked = Prefs.lockedApps(this)
         lastPkg?.let { if (it != pkg) unlocked.remove(it) } // ออกจากแอปเดิม -> ล็อกใหม่รอบหน้า
         lastPkg = pkg
