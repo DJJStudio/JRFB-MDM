@@ -34,7 +34,9 @@ import kotlin.concurrent.thread
 /** หน้าแรกของเครื่อง IT: ค้นหาเครื่องพนักงานในเครือข่ายอัตโนมัติ หรือใส่ IP เอง */
 class DeviceListActivity : AppCompatActivity() {
 
-    data class Dev(val name: String, val host: String, val port: Int)
+    data class Dev(val name: String, val host: String, val port: Int, val web: String? = null)
+
+    private val keyencePort = 8080
 
     private val found = linkedMapOf<String, Dev>()
     private lateinit var list: LinearLayout
@@ -99,8 +101,17 @@ class DeviceListActivity : AppCompatActivity() {
             list.text("(ยังไม่พบ — ตรวจว่าเครื่องพนักงานเปิด Agent และอยู่ Wi-Fi เดียวกัน)", 13f)
         }
         found.values.forEach { d ->
-            list.row { button("📱 ${d.name}\n${d.host}") { askPin(d) } }
+            if (d.web != null) {
+                list.row { button("🟣 ${d.name}\n${d.host} · Keyence (เปิดเว็บ)") { openWeb(d.web) } }
+            } else {
+                list.row { button("📱 ${d.name}\n${d.host}") { askPin(d) } }
+            }
         }
+    }
+
+    private fun openWeb(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+            .onFailure { toast("เปิดเบราว์เซอร์ไม่ได้") }
     }
 
     private fun askPin(d: Dev) {
@@ -128,19 +139,27 @@ class DeviceListActivity : AppCompatActivity() {
     private fun scanSubnet(prefix: String) {
         if (scanning) { toast("กำลังสแกนอยู่…"); return }
         scanning = true
-        scanStatus.text = "กำลังสแกน $prefix.0/24 (พอร์ต $WEB_PORT)…"
+        scanStatus.text = "กำลังสแกน $prefix.0/24 (JRFB $WEB_PORT + Keyence $keyencePort)…"
         thread {
             val pool = Executors.newFixedThreadPool(64)
             for (i in 1..254) {
                 val ip = "$prefix.$i"
                 pool.execute {
-                    // เปิดพอร์ตเว็บ 6606 ไหม
-                    val open = try {
+                    // JRFB MDM (พอร์ต 6606)
+                    val jrfb = try {
                         Socket().use { s -> s.connect(InetSocketAddress(ip, WEB_PORT), 400) }; true
                     } catch (_: Exception) { false }
-                    if (open) {
+                    if (jrfb) {
                         val dev = probePing(ip)
-                        if (dev != null) runOnUiThread { found[ip] = dev; renderList() }
+                        if (dev != null) { runOnUiThread { found[ip] = dev; renderList() }; return@execute }
+                    }
+                    // Keyence (พอร์ต 8080)
+                    val keyence = try {
+                        Socket().use { s -> s.connect(InetSocketAddress(ip, keyencePort), 400) }; true
+                    } catch (_: Exception) { false }
+                    if (keyence) runOnUiThread {
+                        found["k_$ip"] = Dev("Keyence $ip", ip, keyencePort, "http://$ip:$keyencePort")
+                        renderList()
                     }
                 }
             }

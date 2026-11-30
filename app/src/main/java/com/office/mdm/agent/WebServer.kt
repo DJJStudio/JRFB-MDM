@@ -124,7 +124,16 @@ class WebServer(private val svc: AgentService) {
                 when (path) {
                     "/info" -> sendText(out, 200, "application/json", info().toString())
                     "/stream" -> stream(out)
-                    "/cmd" -> { cmd(readBody(input, headers)); sendText(out, 200, "application/json", "{\"ok\":1}") }
+                    "/cmd" -> {
+                        val b = readBody(input, headers)
+                        val o = runCatching { JSONObject(b) }.getOrNull()
+                        if (o?.optString("t") == "reboot") {
+                            val ok = svc.rebootDevice()
+                            sendText(out, 200, "application/json", "{\"ok\":${if (ok) 1 else 0}}")
+                        } else {
+                            cmd(b); sendText(out, 200, "application/json", "{\"ok\":1}")
+                        }
+                    }
                     "/ls" -> ls(out, q["path"] ?: root())
                     "/dl" -> download(out, q["path"] ?: "")
                     "/ul" -> { upload(input, headers, q["path"] ?: ""); sendText(out, 200, "application/json", "{\"ok\":1}") }
@@ -387,6 +396,7 @@ header .nm{font-weight:600} header .meta{color:#8b949e;font-size:12px;flex:1;min
 <button onclick="cmd({t:'text',s:'\b'})">⌫</button>
 <button onclick="cmd({t:'lock'})">🔒 ล็อก</button>
 <button onclick="cmd({t:'unlock'})">🔓 ปลดล็อก</button>
+<button onclick="reboot()">♻ รีบูต</button>
 </div>
 <div class="sub" style="text-align:center">แตะ=คลิก · ลาก=ปัด · กดค้างแล้วปล่อย=กดค้าง</div>
 </div>
@@ -436,6 +446,10 @@ function openScreen(){
 function cmd(o){return fetch('/cmd?t='+tok,{method:'POST',body:JSON.stringify(o)})}
 function key(k){cmd({t:'key',k:k})}
 function typeText(){var s=prompt('ข้อความที่จะพิมพ์ลงช่องที่โฟกัส');if(s)cmd({t:'text',s:s})}
+function reboot(){if(!confirm('รีบูตเครื่องนี้?'))return;
+ fetch('/cmd?t='+tok,{method:'POST',body:JSON.stringify({t:'reboot'})}).then(function(r){return r.json()}).then(function(d){
+  if(d.ok)alert('กำลังรีบูต…'); else alert('รีบูตไม่ได้ — เครื่องต้องเป็น Device Owner (ตั้งผ่าน adb: dpm set-device-owner)');
+ }).catch(function(){alert('กำลังรีบูต… (เครื่องตัดการเชื่อมต่อแล้ว)')})}
 var dx,dy,dt;
 function nx(e){var r=document.getElementById('scr').getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))}
 function ny(e){var r=document.getElementById('scr').getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))}

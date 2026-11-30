@@ -205,6 +205,18 @@ class AgentService : Service() {
         }
     }
 
+    /**
+     * รีบูตเครื่องจากระยะไกล — ได้เฉพาะเมื่อแอปเป็น Device Owner (เครื่องบริษัทที่ตั้งผ่าน adb)
+     * คืน true ถ้าสั่งรีบูตสำเร็จ (เครื่องจะรีสตาร์ต), false ถ้าไม่ใช่ Device Owner
+     */
+    fun rebootDevice(): Boolean = try {
+        val dpm = getSystemService(DevicePolicyManager::class.java)
+        val admin = ComponentName(this, AdminReceiver::class.java)
+        if (Build.VERSION.SDK_INT >= 24 && dpm.isDeviceOwnerApp(packageName)) {
+            dpm.reboot(admin); true
+        } else false
+    } catch (e: Exception) { Log.w(TAG, "reboot: ${e.message}"); false }
+
     @SuppressLint("MissingPermission")
     private fun notifyAsk(i: Intent) {
         val pi = PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

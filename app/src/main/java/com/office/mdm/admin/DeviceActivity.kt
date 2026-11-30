@@ -45,7 +45,10 @@ class DeviceActivity : AppCompatActivity() {
                                 if (o.optBoolean("owner")) append("🛡 Device Owner\n")
                             }
                         }
-                        "ok" -> if (o.optString("op") == "lock") toast("ล็อกหน้าจอแล้ว")
+                        "ok" -> when (o.optString("op")) {
+                            "lock" -> toast("ล็อกหน้าจอแล้ว")
+                            "reboot" -> toast("กำลังรีบูตเครื่อง…")
+                        }
                         "err" -> toast(o.optString("msg"))
                     }
                 }
@@ -76,6 +79,12 @@ class DeviceActivity : AppCompatActivity() {
                 }
                 button("🔓 ปลดล็อก") { AdminClient.send("unlock") }
                 button("🔄 รีเฟรช") { AdminClient.send("info") }
+            }
+            button("♻ รีบูตเครื่อง (เฉพาะ Device Owner)") {
+                AlertDialog.Builder(this@DeviceActivity)
+                    .setMessage("รีบูตเครื่องนี้?\n(ได้เฉพาะเครื่องที่ตั้งเป็น Device Owner ผ่าน adb)")
+                    .setPositiveButton("รีบูต") { _, _ -> AdminClient.send("reboot") }
+                    .setNegativeButton("ยกเลิก", null).show()
             }
             button("ตัดการเชื่อมต่อ") {
                 AdminClient.disconnect()

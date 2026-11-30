@@ -100,6 +100,10 @@ class AgentSession(private val svc: AgentService, private val conn: Conn) : Thre
                 "text" -> input { if (!it.typeText(o.getString("s"))) err("ไม่พบช่องพิมพ์ที่โฟกัสอยู่") }
                 "lock" -> lock()
                 "unlock" -> { svc.unlockScreen(); send("ok", "op" to "unlock") }
+                "reboot" -> {
+                    if (svc.rebootDevice()) send("ok", "op" to "reboot")
+                    else err("รีบูตไม่ได้ — เครื่องต้องเป็น Device Owner (ตั้งผ่าน adb)")
+                }
 
                 // ----- ไฟล์ -----
                 "ls" -> ls(o.getString("path"))
