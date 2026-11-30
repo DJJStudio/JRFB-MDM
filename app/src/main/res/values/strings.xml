@@ -1,0 +1,4 @@
+<resources>
+    <string name="a11y_desc">ให้ฝ่าย IT ควบคุมเครื่องนี้จากระยะไกล (แตะ ปัด กดปุ่ม Back/Home และพิมพ์ข้อความ) เฉพาะตอนที่ IT เชื่อมต่อเข้ามาด้วย PIN เท่านั้น</string>
+    <string name="admin_desc">ให้ฝ่าย IT ล็อกหน้าจอเครื่องนี้จากระยะไกลได้</string>
+</resources>

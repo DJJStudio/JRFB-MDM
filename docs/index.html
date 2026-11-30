@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JRFB MDM — ดาวน์โหลด</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--blue:#1f6feb;--blue2:#388bfd}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,'Segoe UI',Roboto,'Noto Sans Thai',sans-serif;background:
+    radial-gradient(1200px 600px at 50% -10%,#15325e22,transparent),var(--bg);color:var(--fg);
+    min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .wrap{max-width:560px;width:100%}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:32px;text-align:center}
+  .logo{width:72px;height:72px;border-radius:18px;background:linear-gradient(135deg,#1f6feb,#0d47a1);
+    display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:34px}
+  h1{margin:0 0 4px;font-size:26px}
+  .sub{color:var(--mut);font-size:14px;margin-bottom:6px}
+  .ver{color:var(--blue2);font-size:13px;min-height:18px;margin-bottom:20px}
+  .btn{display:inline-flex;align-items:center;gap:10px;background:var(--blue);color:#fff;border:0;
+    text-decoration:none;font-size:18px;font-weight:600;padding:15px 30px;border-radius:12px;cursor:pointer;
+    transition:.15s;box-shadow:0 6px 20px #1f6feb55}
+  .btn:hover{background:var(--blue2);transform:translateY(-1px)}
+  .btn[aria-disabled=true]{background:#30363d;box-shadow:none;cursor:not-allowed;pointer-events:none}
+  .note{color:var(--mut);font-size:12px;margin-top:12px}
+  .feat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:26px;text-align:left}
+  .feat div{background:#0d1117;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14px}
+  .feat b{display:block;font-size:13px;margin-bottom:2px}
+  .steps{text-align:left;margin-top:26px;font-size:14px;line-height:1.7;color:#c9d1d9}
+  .steps h3{font-size:15px;margin:0 0 6px}
+  code{background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+  a.src{color:var(--mut);font-size:13px}
+  @media(max-width:480px){.feat{grid-template-columns:1fr}.card{padding:22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="logo">📱</div>
+    <h1>JRFB MDM</h1>
+    <div class="sub">รีโมท · ดูหน้าจอ · จัดการไฟล์ เครื่องในออฟฟิศ</div>
+    <div class="ver" id="ver">กำลังตรวจเวอร์ชันล่าสุด…</div>
+
+    <a class="btn" id="dl" href="#">⬇ ดาวน์โหลด APK</a>
+    <div class="note">สำหรับ Android 10 ขึ้นไป · ติดตั้งแบบ sideload (เปิด "ติดตั้งจากแหล่งที่ไม่รู้จัก")</div>
+
+    <div class="feat">
+      <div><b>🖥 ดูหน้าจอสด</b>IT ดูจอเครื่องได้แบบเรียลไทม์</div>
+      <div><b>🎮 รีโมทควบคุม</b>แตะ ปัด พิมพ์ กดปุ่มจากระยะไกล</div>
+      <div><b>📁 จัดการไฟล์</b>ดู อัปโหลด ดาวน์โหลด ลบ</div>
+      <div><b>🌐 ผ่านเบราว์เซอร์</b>เปิด http://&lt;ip&gt;:8080 ได้เลย</div>
+    </div>
+
+    <div class="steps">
+      <h3>วิธีติดตั้ง (เครื่องพนักงาน)</h3>
+      1. กดปุ่มดาวน์โหลด แล้วติดตั้ง APK<br>
+      2. เปิดแอป → เลือก <b>เครื่องพนักงาน (Agent)</b><br>
+      3. ตั้งชื่อ + PIN แล้วกด <b>ตั้งค่า</b> สิทธิ์ให้ครบ<br>
+      4. กด <b>เริ่ม Agent</b> — IT เชื่อมต่อผ่านแอปหรือเว็บได้ทันที
+    </div>
+
+    <p style="margin-top:22px"><a class="src" id="repo" href="#">ซอร์สโค้ดบน GitHub →</a></p>
+  </div>
+</div>
+
+<script>
+(function(){
+  // หา owner/repo จาก URL ของ GitHub Pages อัตโนมัติ (owner.github.io/REPO/)
+  var owner = location.hostname.split('.')[0];
+  var seg = location.pathname.split('/').filter(Boolean);
+  var repo = seg[0] || 'JRFB-MDM';
+  var base = 'https://github.com/' + owner + '/' + repo;
+  var apk = base + '/releases/latest/download/jrfb-mdm.apk';
+  document.getElementById('repo').href = base;
+
+  var dl = document.getElementById('dl');
+  dl.href = apk;
+
+  // ดึงข้อมูล release ล่าสุดมาแสดงเวอร์ชัน และปิดปุ่มถ้ายังไม่มี release
+  fetch('https://api.github.com/repos/' + owner + '/' + repo + '/releases/latest')
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(d){
+      if(d && d.tag_name){
+        var asset = (d.assets||[]).find(function(a){return /\.apk$/i.test(a.name);});
+        if(asset) dl.href = asset.browser_download_url;
+        document.getElementById('ver').textContent = 'เวอร์ชันล่าสุด: ' + d.tag_name +
+          (d.published_at ? ' · ' + new Date(d.published_at).toLocaleDateString('th-TH') : '');
+      } else {
+        document.getElementById('ver').textContent = 'ยังไม่มี release — push แท็บ v1.0 เพื่อสร้างไฟล์โหลด';
+        dl.setAttribute('aria-disabled','true');
+        dl.textContent = '⏳ ยังไม่มีไฟล์ให้โหลด';
+      }
+    })
+    .catch(function(){ document.getElementById('ver').textContent=''; });
+})();
+</script>
+</body>
+</html>

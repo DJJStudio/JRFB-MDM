@@ -1,0 +1,34 @@
+package com.office.mdm
+
+import android.content.Context
+import android.os.Build
+
+object Prefs {
+    private fun p(c: Context) = c.getSharedPreferences("mdm", Context.MODE_PRIVATE)
+
+    fun role(c: Context): String? = p(c).getString("role", null)
+    fun setRole(c: Context, r: String?) = p(c).edit().putString("role", r).apply()
+
+    fun deviceName(c: Context): String = p(c).getString("name", null) ?: Build.MODEL
+    fun setDeviceName(c: Context, n: String) = p(c).edit().putString("name", n).apply()
+
+    /** Agent เก็บเฉพาะ hash ของ PIN */
+    fun pinHash(c: Context): String = p(c).getString("pin_hash", "") ?: ""
+    fun setPin(c: Context, pin: String) = p(c).edit().putString("pin_hash", sha256(pin)).apply()
+    fun checkPin(c: Context, pin: String) = pinHash(c).isNotEmpty() && sha256(pin) == pinHash(c)
+
+    fun agentEnabled(c: Context) = p(c).getBoolean("agent_on", false)
+    fun setAgentEnabled(c: Context, on: Boolean) = p(c).edit().putBoolean("agent_on", on).apply()
+
+    /** Admin จำ PIN ล่าสุดของแต่ละเครื่อง */
+    fun savedPin(c: Context, host: String): String = p(c).getString("pin_$host", "") ?: ""
+    fun savePin(c: Context, host: String, pin: String) = p(c).edit().putString("pin_$host", pin).apply()
+
+    fun lastHosts(c: Context): List<String> =
+        (p(c).getString("hosts", "") ?: "").split(",").filter { it.isNotBlank() }
+
+    fun addHost(c: Context, host: String) {
+        val l = (listOf(host) + lastHosts(c).filter { it != host }).take(10)
+        p(c).edit().putString("hosts", l.joinToString(",")).apply()
+    }
+}
