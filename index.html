@@ -43,6 +43,7 @@
 
     <a class="btn" id="dl" href="#">⬇ ดาวน์โหลด APK</a>
     <div class="note">สำหรับ Android 10 ขึ้นไป · ติดตั้งแบบ sideload (เปิด "ติดตั้งจากแหล่งที่ไม่รู้จัก")</div>
+    <div style="margin-top:14px"><a id="dlLite" href="#" style="color:#58a6ff;font-size:14px">⬇ เวอร์ชัน Lite สำหรับ Android 4 (ล็อกแอป/ล็อกจอ/ข้อมูลเครื่อง)</a></div>
 
     <div class="feat">
       <div><b>🖥 ดูหน้าจอสด</b>IT ดูจอเครื่องได้แบบเรียลไทม์</div>
@@ -75,6 +76,8 @@
 
   var dl = document.getElementById('dl');
   dl.href = apk;
+  var dlLite = document.getElementById('dlLite');
+  if (dlLite) dlLite.href = base + '/releases/latest/download/jrfb-mdm-lite.apk';
 
   // ดึงข้อมูล release ล่าสุดมาแสดงเวอร์ชัน และปิดปุ่มถ้ายังไม่มี release
   fetch('https://api.github.com/repos/' + owner + '/' + repo + '/releases/latest')

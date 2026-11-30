@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "OfficeMDM"
 include(":app")
+include(":lite")
