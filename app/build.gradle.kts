@@ -13,7 +13,8 @@ val keystoreProps = Properties().apply {
 fun signProp(key: String, env: String): String? =
     (keystoreProps[key] as String?) ?: System.getenv(env)
 // มีคีย์จริงเมื่อ: มี keystore.properties หรือ ENV KEYSTORE_FILE ชี้ไฟล์ที่มีอยู่จริง (บน CI)
-val storePath = signProp("storeFile", "KEYSTORE_FILE")
+// กันกรณี ENV เป็นสตริงว่าง "" (ตอน CI ไม่มี secret) ไม่งั้นจะเข้าใจผิดว่ามีคีย์
+val storePath = signProp("storeFile", "KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
 val hasReleaseKey = storePath != null && rootProject.file(storePath).exists()
 
 android {
@@ -24,8 +25,8 @@ android {
         applicationId = "com.office.mdm"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.6.0"
+        versionCode = 7
+        versionName = "1.6.1"
     }
 
     signingConfigs {
