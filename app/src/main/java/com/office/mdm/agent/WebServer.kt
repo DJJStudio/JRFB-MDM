@@ -96,6 +96,17 @@ class WebServer(private val svc: AgentService) {
     ) {
         when (path) {
             "/" -> sendText(out, 200, "text/html; charset=utf-8", PAGE)
+            // ให้แอปสแกนฝั่ง IT ระบุเครื่อง + ชื่อได้ (ไม่ต้องใส่รหัส — ชื่อถูกประกาศผ่าน mDNS อยู่แล้ว)
+            "/ping" -> sendText(
+                out, 200, "application/json",
+                JSONObject()
+                    .put("app", "JRFB MDM")
+                    .put("name", Prefs.deviceName(svc))
+                    .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
+                    .put("android", Build.VERSION.RELEASE)
+                    .put("port", WEB_PORT)
+                    .toString()
+            )
             "/auth" -> {
                 val body = readBody(input, headers)
                 val pin = parseQuery(body)["pin"] ?: JSONObject(if (body.startsWith("{")) body else "{}").optString("pin")

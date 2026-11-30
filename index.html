@@ -58,6 +58,7 @@
       </div>
     </div>
     <div class="note" style="margin-top:14px">ติดตั้งแบบ sideload — เปิด "ติดตั้งจากแหล่งที่ไม่รู้จัก" ก่อน</div>
+    <div style="margin-top:12px"><a id="dlWin" href="#" style="color:#8b949e;font-size:13px">🖥 ตัวสแกนหาเครื่องบน Windows (สำหรับ IT) →</a></div>
 
     <div class="feat">
       <div><b>🖥 ดูหน้าจอสด</b>IT ดูจอเครื่องได้แบบเรียลไทม์</div>
@@ -92,6 +93,8 @@
   dl.href = apk;
   var dlLite = document.getElementById('dlLite');
   if (dlLite) dlLite.href = base + '/releases/latest/download/jrfb-mdm-lite.apk';
+  var dlWin = document.getElementById('dlWin');
+  if (dlWin) dlWin.href = base + '/releases/latest/download/jrfb-mdm-scanner-windows.zip';
 
   // ดึงข้อมูล release ล่าสุดมาแสดงเวอร์ชัน และปิดปุ่มถ้ายังไม่มี release
   fetch('https://api.github.com/repos/' + owner + '/' + repo + '/releases/latest')

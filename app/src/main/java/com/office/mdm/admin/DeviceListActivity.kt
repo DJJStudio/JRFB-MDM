@@ -20,7 +20,15 @@ import com.office.mdm.screen
 import com.office.mdm.text
 import com.office.mdm.toast
 import com.office.mdm.vbox
+import com.office.mdm.agent.WEB_PORT
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URL
 import java.util.ArrayDeque
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** หน้าแรกของเครื่อง IT: ค้นหาเครื่องพนักงานในเครือข่ายอัตโนมัติ หรือใส่ IP เอง */
@@ -56,6 +64,15 @@ class DeviceListActivity : AppCompatActivity() {
                 text("ล่าสุด:", 13f)
                 recent.take(5).forEach { h -> button("🕘 $h") { askPin(Dev(h, h, MDM_PORT)) } }
             }
+
+            text("\nสแกนข้าม VLAN (ค้นหาอัตโนมัติไม่ข้ามวง — ใส่ subnet ปลายทางเอง)", 17f, true)
+            val sub = input("เช่น 192.168.50", "")
+            button("🔎 สแกน subnet นี้") {
+                val p = sub.text.toString().trim().trimEnd('.')
+                if (Regex("""^\d{1,3}\.\d{1,3}\.\d{1,3}$""").matches(p)) scanSubnet(p)
+                else toast("ใส่ 3 ชุดแรกของ subnet เช่น 192.168.50")
+            }
+            text("ต้องให้ VLAN route ถึงกัน และเปิดพอร์ต $WEB_PORT/$MDM_PORT ระหว่างวง", 12f)
 
             text("")
             button("เปลี่ยนโหมดเครื่อง") {
@@ -103,6 +120,47 @@ class DeviceListActivity : AppCompatActivity() {
             }
         }
     }
+
+    // ---------------- สแกน subnet ข้าม VLAN ----------------
+
+    @Volatile private var scanning = false
+
+    private fun scanSubnet(prefix: String) {
+        if (scanning) { toast("กำลังสแกนอยู่…"); return }
+        scanning = true
+        scanStatus.text = "กำลังสแกน $prefix.0/24 (พอร์ต $WEB_PORT)…"
+        thread {
+            val pool = Executors.newFixedThreadPool(64)
+            for (i in 1..254) {
+                val ip = "$prefix.$i"
+                pool.execute {
+                    // เปิดพอร์ตเว็บ 6606 ไหม
+                    val open = try {
+                        Socket().use { s -> s.connect(InetSocketAddress(ip, WEB_PORT), 400) }; true
+                    } catch (_: Exception) { false }
+                    if (open) {
+                        val dev = probePing(ip)
+                        if (dev != null) runOnUiThread { found[ip] = dev; renderList() }
+                    }
+                }
+            }
+            pool.shutdown()
+            runCatching { pool.awaitTermination(30, TimeUnit.SECONDS) }
+            runOnUiThread {
+                scanning = false
+                scanStatus.text = "สแกน $prefix.0/24 เสร็จ — พบรวม ${found.size} เครื่อง (แตะเพื่อเชื่อมต่อ)"
+            }
+        }
+    }
+
+    /** ยืนยันว่าเป็น JRFB MDM + อ่านชื่อเครื่องจาก /ping (เชื่อมต่อจริงผ่านพอร์ต TCP $MDM_PORT) */
+    private fun probePing(ip: String): Dev? = try {
+        val c = URL("http://$ip:$WEB_PORT/ping").openConnection() as HttpURLConnection
+        c.connectTimeout = 700; c.readTimeout = 1000
+        val body = c.inputStream.bufferedReader().use { it.readText() }
+        val o = JSONObject(body)
+        if (o.optString("app") == "JRFB MDM") Dev(o.optString("name", ip), ip, MDM_PORT) else null
+    } catch (_: Exception) { null }
 
     // ---------------- NSD discovery ----------------
 
