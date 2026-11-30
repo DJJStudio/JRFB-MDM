@@ -98,8 +98,12 @@
     .then(function(r){ return r.ok ? r.json() : null; })
     .then(function(d){
       if(d && d.tag_name){
-        var asset = (d.assets||[]).find(function(a){return /\.apk$/i.test(a.name);});
-        if(asset) dl.href = asset.browser_download_url;
+        var assets = d.assets || [];
+        // จับชื่อไฟล์ให้ตรงตัว: ตัวเต็ม = jrfb-mdm.apk, Lite = *-lite.apk (กันปุ่มสลับกัน)
+        var full = assets.find(function(a){return /^jrfb-mdm\.apk$/i.test(a.name);});
+        var lite = assets.find(function(a){return /lite\.apk$/i.test(a.name);});
+        if(full) dl.href = full.browser_download_url;
+        if(lite && dlLite) dlLite.href = lite.browser_download_url;
         document.getElementById('ver').textContent = 'เวอร์ชันล่าสุด: ' + d.tag_name +
           (d.published_at ? ' · ' + new Date(d.published_at).toLocaleDateString('th-TH') : '');
       } else {
