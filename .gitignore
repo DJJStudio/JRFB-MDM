@@ -4,3 +4,10 @@ local.properties
 .idea/
 *.iml
 .tmp/
+
+# release signing (ความลับ — ห้ามขึ้น git)
+keystore/
+keystore.properties
+*.jks
+*.keystore
+jrfb-mdm-scanner-windows.zip

@@ -102,7 +102,7 @@ class AgentSession(private val svc: AgentService, private val conn: Conn) : Thre
                 "unlock" -> { svc.unlockScreen(); send("ok", "op" to "unlock") }
                 "reboot" -> {
                     if (svc.rebootDevice()) send("ok", "op" to "reboot")
-                    else err("รีบูตไม่ได้ — เครื่องต้องเป็น Device Owner (ตั้งผ่าน adb)")
+                    else err("รีบูตไม่ได้ — เปิด Accessibility ของ JRFB MDM หรือตั้งเป็น Device Owner")
                 }
 
                 // ----- ไฟล์ -----

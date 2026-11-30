@@ -212,9 +212,17 @@ class AgentService : Service() {
     fun rebootDevice(): Boolean = try {
         val dpm = getSystemService(DevicePolicyManager::class.java)
         val admin = ComponentName(this, AdminReceiver::class.java)
-        if (Build.VERSION.SDK_INT >= 24 && dpm.isDeviceOwnerApp(packageName)) {
-            dpm.reboot(admin); true
-        } else false
+        when {
+            // ทางที่ 1: เป็น Device Owner → รีบูตตรงๆ ชัวร์สุด
+            Build.VERSION.SDK_INT >= 24 && dpm.isDeviceOwnerApp(packageName) -> {
+                dpm.reboot(admin); true
+            }
+            // ทางที่ 2: ไม่ใช่ Device Owner → ใช้ Accessibility กดเมนูเพาเวอร์ > รีสตาร์ท ให้เอง
+            RemoteInputService.instance != null -> {
+                RemoteInputService.instance?.rebootViaPowerMenu(); true
+            }
+            else -> false
+        }
     } catch (e: Exception) { Log.w(TAG, "reboot: ${e.message}"); false }
 
     @SuppressLint("MissingPermission")

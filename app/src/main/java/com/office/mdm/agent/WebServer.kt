@@ -448,7 +448,7 @@ function key(k){cmd({t:'key',k:k})}
 function typeText(){var s=prompt('ข้อความที่จะพิมพ์ลงช่องที่โฟกัส');if(s)cmd({t:'text',s:s})}
 function reboot(){if(!confirm('รีบูตเครื่องนี้?'))return;
  fetch('/cmd?t='+tok,{method:'POST',body:JSON.stringify({t:'reboot'})}).then(function(r){return r.json()}).then(function(d){
-  if(d.ok)alert('กำลังรีบูต…'); else alert('รีบูตไม่ได้ — เครื่องต้องเป็น Device Owner (ตั้งผ่าน adb: dpm set-device-owner)');
+  if(d.ok)alert('กำลังรีบูต… (ถ้าไม่รีบูต เครื่องนี้อาจไม่เปิดเมนูเพาเวอร์ให้กดอัตโนมัติ)'); else alert('รีบูตไม่ได้ — เปิด Accessibility ของ JRFB MDM หรือตั้งเป็น Device Owner');
  }).catch(function(){alert('กำลังรีบูต… (เครื่องตัดการเชื่อมต่อแล้ว)')})}
 var dx,dy,dt;
 function nx(e){var r=document.getElementById('scr').getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))}

@@ -13,6 +13,11 @@ IT ควบคุมได้ **2 ช่องทาง**:
 ### เวอร์ชัน Lite (Android 4.0+)
 มีแอปแยก `jrfb-mdm-lite.apk` สำหรับเครื่องเก่า Android 4 (ไม่ root) — ทำ **ล็อกแอป / ล็อกจอ / ดูข้อมูลเครื่อง** ได้ (ไม่มีรีโมทดูจอ/ควบคุม เพราะ Android 4 ไม่รองรับหากไม่ root) · โค้ดอยู่ในโมดูล `lite/`
 
+### ใหม่ใน v1.6.0
+- ♻ **รีบูตระยะไกลโดยไม่ต้องเป็น Device Owner** — ถ้าเปิด Accessibility ไว้ แอปจะเปิดเมนูเพาเวอร์แล้วกด "รีสตาร์ท" ให้เอง (ทดสอบบนเครื่องจริงแล้ว); ถ้าเป็น Device Owner จะรีบูตตรงๆ
+- 🐛 **แก้หน้าจอเลื่อนไม่ได้** — ScrollView บีบเนื้อหาเท่าจอ ทำให้รายการ/ปุ่มด้านล่างกดไม่ถึง (กระทบทุกหน้า) แก้แล้ว
+- 🔑 **เซ็น APK ด้วย keystore จริง** — ตั้ง `keystore.properties` ในเครื่อง หรือ GitHub Secrets บน CI (ไม่มีก็ fallback เป็น debug key) · ดู [การเซ็น release](#การเซ็น-release-signing)
+
 ### ใหม่ใน v1.5.0
 - ♻ **สั่งรีบูตเครื่องจากระยะไกล** — ปุ่มในเว็บรีโมทและแอป Admin (ทำงานเมื่อแอปเป็น **Device Owner** — เครื่องบริษัทที่ตั้งผ่าน adb)
 - 🟣 **รองรับเครื่อง Keyence** — ตัวสแกน Windows และแอป Admin เจอเครื่อง Keyence (พอร์ต **8080**) ในวงเดียวกัน แล้วกดเปิด remote ของ Keyence ผ่านเบราว์เซอร์ได้จากคอนโซลเดียว (JRFB MDM 6606 ไม่ชนกับ Keyence 8080)
@@ -121,7 +126,28 @@ adb shell dpm set-device-owner com.office.mdm/.agent.AdminReceiver
 .\gradlew.bat assembleRelease    # ได้ release APK
 ```
 
-> release build ปัจจุบันเซ็นด้วย debug key ชั่วคราว — **ก่อนใช้งานจริงให้สร้าง keystore ของบริษัทแล้วแก้ `signingConfig` ใน `app/build.gradle.kts`**
+## การเซ็น release (signing)
+`assembleRelease` จะเซ็นด้วย **keystore จริง** ถ้ามี ไม่งั้น fallback เป็น debug key (ยังติดตั้งได้)
+
+**ในเครื่อง (local):** สร้างไฟล์ `keystore.properties` ที่ราก repo (ไฟล์นี้ถูก gitignore แล้ว):
+```
+storeFile=keystore/jrfb-release.jks
+storePassword=<รหัส>
+keyAlias=jrfb
+keyPassword=<รหัส>
+```
+สร้าง keystore ใหม่ได้ด้วย:
+```powershell
+keytool -genkeypair -keystore keystore/jrfb-release.jks -alias jrfb -keyalg RSA -keysize 2048 -validity 10000
+```
+
+**บน CI (GitHub Actions):** ไปที่ repo → Settings → Secrets and variables → Actions → เพิ่ม 4 ค่า:
+- `KEYSTORE_BASE64` — ผลลัพธ์ base64 ของไฟล์ `.jks` (`base64 keystore/jrfb-release.jks`)
+- `KEYSTORE_PASSWORD`, `KEY_ALIAS` (= `jrfb`), `KEY_PASSWORD`
+
+เมื่อตั้ง secrets แล้ว release ต่อไปจะถูกเซ็นด้วยคีย์จริงอัตโนมัติ
+
+> ⚠️ เปลี่ยนจาก debug key เป็นคีย์จริงครั้งแรก เครื่องที่ลงเวอร์ชันเก่าต้อง **ถอนแล้วลงใหม่** (ลายเซ็นไม่ตรงกัน) — ทำครั้งเดียว
 
 ---
 

@@ -80,9 +80,9 @@ class DeviceActivity : AppCompatActivity() {
                 button("🔓 ปลดล็อก") { AdminClient.send("unlock") }
                 button("🔄 รีเฟรช") { AdminClient.send("info") }
             }
-            button("♻ รีบูตเครื่อง (เฉพาะ Device Owner)") {
+            button("♻ รีบูตเครื่อง") {
                 AlertDialog.Builder(this@DeviceActivity)
-                    .setMessage("รีบูตเครื่องนี้?\n(ได้เฉพาะเครื่องที่ตั้งเป็น Device Owner ผ่าน adb)")
+                    .setMessage("รีบูตเครื่องนี้?\n(Device Owner = รีบูตตรงๆ, ไม่ใช่ = ใช้ Accessibility กดเมนูเพาเวอร์ให้)")
                     .setPositiveButton("รีบูต") { _, _ -> AdminClient.send("reboot") }
                     .setNegativeButton("ยกเลิก", null).show()
             }

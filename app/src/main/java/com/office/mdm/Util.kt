@@ -72,7 +72,9 @@ fun Activity.screen(build: LinearLayout.() -> Unit): LinearLayout {
     root.build()
     val sv = ScrollView(this).apply {
         isFillViewport = true
-        addView(root)
+        // สำคัญ: ให้ root สูงตามเนื้อหา (WRAP_CONTENT) ไม่งั้น ScrollView ใส่ MATCH_PARENT ให้
+        // ทำให้เนื้อหาถูกบีบเท่าจอและเลื่อนไม่ได้
+        addView(root, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
     setContentView(sv)
     sv.applySystemInsets(dp(16))

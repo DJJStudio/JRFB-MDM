@@ -92,6 +92,33 @@ class RemoteInputService : AccessibilityService() {
         super.onDestroy()
     }
 
+    @Volatile
+    private var rebootUntil = 0L
+
+    /**
+     * รีบูตโดยไม่ต้องเป็น Device Owner — เปิดเมนูเพาเวอร์แล้วกด "รีสตาร์ท" ให้อัตโนมัติ
+     * (ได้บนเครื่องส่วนใหญ่ที่เมนูเพาเวอร์เปิดให้ Accessibility อ่าน/กดได้)
+     */
+    fun rebootViaPowerMenu() {
+        rebootUntil = SystemClock.uptimeMillis() + 9_000
+        performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+        main.postDelayed({ clickRestart(0) }, 400)
+    }
+
+    private fun clickRestart(attempt: Int) {
+        if (SystemClock.uptimeMillis() > rebootUntil) return
+        val roots = ArrayList<AccessibilityNodeInfo>()
+        rootInActiveWindow?.let { roots.add(it) }
+        runCatching { windows }.getOrNull()?.forEach { w -> w.root?.let { roots.add(it) } }
+        for (root in roots) {
+            // ปุ่ม "รีสตาร์ท/Restart" (รวมปุ่มยืนยันที่มักเขียนว่า restart/ตกลง)
+            val r = find(root, listOf("restart", "reboot", "รีสตาร์ท", "เริ่มระบบใหม่", "รีบูต", "รีบูท"))
+                ?: find(root, listOf("ตกลง", "ยืนยัน", "confirm"), exclude = "ปิดเครื่อง", buttonOnly = true)
+            if (r != null) { click(r); main.postDelayed({ clickRestart(attempt + 1) }, 500); return }
+        }
+        if (attempt < 45) main.postDelayed({ clickRestart(attempt + 1) }, 200)
+    }
+
     /** เริ่มโหมดกดยอมรับกล่องแชร์หน้าจออัตโนมัติ (มีผล ~20 วินาที) */
     fun armAutoAccept() {
         autoAcceptUntil = SystemClock.uptimeMillis() + 20_000
