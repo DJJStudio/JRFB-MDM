@@ -120,7 +120,7 @@ class AgentSetupActivity : AppCompatActivity() {
         head.text = buildString {
             append(if (running) "🟢 Agent ทำงานอยู่" else "🔴 Agent หยุดทำงาน")
             append("\nIP: ${localIp()}   Port: $MDM_PORT")
-            append("\n🌐 รีโมทผ่านเว็บ: http://${localIp()}:8080")
+            append("\n🌐 รีโมทผ่านเว็บ: http://${localIp()}:$WEB_PORT")
             append("\nแชร์หน้าจอ: ${if (screenOn) "อนุญาตแล้ว" else "ยังไม่อนุญาต (จะถามเมื่อ IT ขอดู)"}")
             if (owner) append("\n🛡 Device Owner: ป้องกันการถอนแอปแล้ว")
         }

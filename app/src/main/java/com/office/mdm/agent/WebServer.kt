@@ -26,10 +26,10 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.concurrent.thread
 
-const val WEB_PORT = 8080
+const val WEB_PORT = 6606
 
 /**
- * เว็บเซิร์ฟเวอร์ในตัว — ให้ IT รีโมทผ่านเบราว์เซอร์ที่ http://<ip>:8080
+ * เว็บเซิร์ฟเวอร์ในตัว — ให้ IT รีโมทผ่านเบราว์เซอร์ที่ http://<ip>:6606
  * ไม่ต้องลงแอป Admin  รองรับ: ดูหน้าจอสด (MJPEG), ควบคุม, และจัดการไฟล์
  * ยืนยันด้วย PIN เดียวกับฝั่ง Admin app
  */
