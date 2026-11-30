@@ -17,6 +17,7 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -170,6 +171,38 @@ class AgentService : Service() {
         var n = 0
         while (capturer == null && n < 150) { Thread.sleep(100); n++ }
         return capturer
+    }
+
+    /**
+     * ปลดล็อก/ปลุกหน้าจอจากระยะไกล
+     * - ปลุกจอด้วย wakelock
+     * - ถ้าเป็น Device Owner จะปิด keyguard ให้เลย (เครื่องที่ไม่ตั้ง PIN)
+     * - เปิดหน้า WakeUnlockActivity เพื่อปัดปลดล็อก (ล็อกแบบ None/ปัด)
+     */
+    @Suppress("DEPRECATION")
+    fun unlockScreen() {
+        runCatching {
+            val pm = getSystemService(PowerManager::class.java)
+            val wl = pm.newWakeLock(
+                PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                "mdm:wake"
+            )
+            wl.acquire(5000)
+            wl.release()
+        }
+        runCatching {
+            val dpm = getSystemService(DevicePolicyManager::class.java)
+            val admin = ComponentName(this, AdminReceiver::class.java)
+            if (dpm.isDeviceOwnerApp(packageName) || dpm.isProfileOwnerApp(packageName)) {
+                dpm.setKeyguardDisabled(admin, true) // ปิดล็อกจอ (เฉพาะเครื่องที่ไม่มีรหัสผ่าน)
+            }
+        }
+        runCatching {
+            startActivity(
+                Intent(this, WakeUnlockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY)
+            )
+        }
     }
 
     @SuppressLint("MissingPermission")

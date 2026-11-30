@@ -68,12 +68,13 @@ class DeviceActivity : AppCompatActivity() {
                 startActivity(Intent(this@DeviceActivity, FilesActivity::class.java).putExtra("root", root))
             }
             row {
-                button("🔒 ล็อกหน้าจอ") {
+                button("🔒 ล็อกจอ") {
                     AlertDialog.Builder(this@DeviceActivity)
                         .setMessage("ล็อกหน้าจอเครื่องนี้?")
                         .setPositiveButton("ล็อก") { _, _ -> AdminClient.send("lock") }
                         .setNegativeButton("ยกเลิก", null).show()
                 }
+                button("🔓 ปลดล็อก") { AdminClient.send("unlock") }
                 button("🔄 รีเฟรช") { AdminClient.send("info") }
             }
             button("ตัดการเชื่อมต่อ") {

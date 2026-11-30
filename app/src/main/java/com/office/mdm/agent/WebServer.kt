@@ -183,6 +183,7 @@ class WebServer(private val svc: AgentService) {
                     "key" -> s?.global(o.getString("k"))
                     "text" -> s?.typeText(o.getString("s"))
                     "lock" -> lock(s)
+                    "unlock" -> svc.unlockScreen()
                 }
             }
         }
@@ -374,6 +375,7 @@ header .nm{font-weight:600} header .meta{color:#8b949e;font-size:12px;flex:1;min
 <button onclick="typeText()">⌨ พิมพ์</button>
 <button onclick="cmd({t:'text',s:'\b'})">⌫</button>
 <button onclick="cmd({t:'lock'})">🔒 ล็อก</button>
+<button onclick="cmd({t:'unlock'})">🔓 ปลดล็อก</button>
 </div>
 <div class="sub" style="text-align:center">แตะ=คลิก · ลาก=ปัด · กดค้างแล้วปล่อย=กดค้าง</div>
 </div>

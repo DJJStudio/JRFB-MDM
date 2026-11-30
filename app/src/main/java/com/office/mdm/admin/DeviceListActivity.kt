@@ -10,7 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.office.mdm.MDM_PORT
 import com.office.mdm.MainActivity
 import com.office.mdm.NSD_TYPE
-import com.office.mdm.PIN_INPUT
+import com.office.mdm.PW_INPUT
 import com.office.mdm.Prefs
 import com.office.mdm.askText
 import com.office.mdm.button
@@ -87,7 +87,7 @@ class DeviceListActivity : AppCompatActivity() {
     }
 
     private fun askPin(d: Dev) {
-        askText("PIN ของ ${d.name}", "PIN", Prefs.savedPin(this, d.host), PIN_INPUT) { pin ->
+        askText("รหัสผ่านของ ${d.name}", "รหัสผ่าน", Prefs.savedPin(this, d.host), PW_INPUT) { pin ->
             toast("กำลังเชื่อมต่อ ${d.host}…")
             thread {
                 try {

@@ -2,6 +2,7 @@ package com.office.mdm.agent
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
@@ -9,12 +10,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.office.mdm.BuildConfig
 import com.office.mdm.MDM_PORT
 import com.office.mdm.MainActivity
-import com.office.mdm.PIN_INPUT
+import com.office.mdm.PW_INPUT
 import com.office.mdm.Prefs
 import com.office.mdm.askText
 import com.office.mdm.button
@@ -43,54 +46,118 @@ class AgentSetupActivity : AppCompatActivity() {
 
             text("\nชื่อเครื่อง (แสดงในรายการของ IT)", bold = true)
             val name = input("เช่น ACC-01 / คุณสมชาย", Prefs.deviceName(this@AgentSetupActivity))
-            text("PIN สำหรับให้ IT เชื่อมต่อ (ตัวเลข 4 หลักขึ้นไป)", bold = true)
-            val pin = input(if (Prefs.pinHash(this@AgentSetupActivity).isEmpty()) "ตั้ง PIN" else "•••• (เว้นว่าง = ใช้ PIN เดิม)", "", PIN_INPUT)
+            text("รหัสผ่านสำหรับให้ IT เชื่อมต่อ / ปลดล็อกแอป (อย่างน้อย 4 ตัว)", bold = true)
+            val pin = input(if (Prefs.pinHash(this@AgentSetupActivity).isEmpty()) "ตั้งรหัสผ่าน" else "•••• (เว้นว่าง = ใช้รหัสเดิม)", "", PW_INPUT)
             button("💾 บันทึก") {
                 val ctx = this@AgentSetupActivity
                 val p = pin.text.toString().trim()
                 if (p.isNotEmpty()) {
-                    if (p.length < 4) { toast("PIN ต้องมีอย่างน้อย 4 หลัก"); return@button }
+                    if (p.length < 4) { toast("รหัสผ่านต้องมีอย่างน้อย 4 ตัว"); return@button }
                     Prefs.setPin(ctx, p)
                     pin.setText("")
                 }
                 val n = name.text.toString().trim()
                 if (n.isNotEmpty()) Prefs.setDeviceName(ctx, n)
                 toast("บันทึกแล้ว")
-                if (AgentService.instance != null) { // ให้ชื่อใหม่ประกาศในเครือข่าย
-                    stopService(Intent(ctx, AgentService::class.java))
-                    AgentService.start(ctx)
+                if (Prefs.pinHash(ctx).isNotEmpty()) {
+                    Prefs.setAgentEnabled(ctx, true)
+                    if (AgentService.instance != null) stopService(Intent(ctx, AgentService::class.java))
+                    AgentService.start(ctx) // เริ่ม/รีสตาร์ทเพื่อประกาศชื่อใหม่
                 }
-                refresh()
+                status.postDelayed({ refresh() }, 400)
             }
+            button("ลืมรหัสผ่าน? (รีเซ็ตด้วยการปลดล็อกเครื่อง)") { forgotPassword() }
 
+            text("\nAgent ทำงานอัตโนมัติ (เปิดเครื่องก็เริ่มเอง) — เครื่องบริษัท IT ควบคุมได้เลย", 13f)
             text("\nสิทธิ์ที่ต้องอนุญาต", 17f, true)
             status = vbox()
 
             text("")
-            row {
-                button("▶ เริ่ม Agent") { startAgent() }
-                button("■ หยุด") {
-                    Prefs.setAgentEnabled(this@AgentSetupActivity, false)
-                    stopService(Intent(this@AgentSetupActivity, AgentService::class.java))
-                    status.postDelayed({ refresh() }, 300)
-                }
-            }
             button("🖥 อนุญาตแชร์หน้าจอไว้ล่วงหน้า") {
                 if (AgentService.instance == null) startAgent()
                 startActivity(Intent(this@AgentSetupActivity, ProjectionActivity::class.java))
             }
-            button("เปลี่ยนโหมดเครื่อง (ต้องใส่ PIN)") { switchMode() }
+            button("🔐 ล็อกแอป (เลือกแอปที่ต้องใส่รหัส)") {
+                startActivity(Intent(this@AgentSetupActivity, AppPickerActivity::class.java))
+            }
+            button("⬆️ ตรวจหาอัปเดตจาก GitHub") { checkUpdate() }
+            text("เวอร์ชัน ${BuildConfig.VERSION_NAME}", 12f)
+            button("เปลี่ยนโหมดเครื่อง (ต้องใส่รหัสผ่าน)") { switchMode() }
         }
+    }
+
+    /** ลืมรหัสผ่าน: ยืนยันว่าถือเครื่องจริงด้วยการปลดล็อกเครื่อง แล้วล้างรหัสเดิม */
+    private fun forgotPassword() {
+        val km = getSystemService(KeyguardManager::class.java)
+        val clear = {
+            Prefs.setPin(this, "")
+            toast("ล้างรหัสผ่านแล้ว — ตั้งรหัสใหม่ได้เลย")
+            refresh()
+        }
+        if (km.isDeviceSecure) {
+            val i = km.createConfirmDeviceCredentialIntent("ยืนยันตัวตน", "ปลดล็อกเครื่องเพื่อรีเซ็ตรหัสผ่าน JRFB MDM")
+            if (i != null) resetLauncher.launch(i) else clear()
+        } else {
+            clear() // เครื่องไม่ได้ตั้งล็อก = ถือเครื่องอยู่จริง
+        }
+    }
+
+    private val resetLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { r ->
+        if (r.resultCode == RESULT_OK) {
+            Prefs.setPin(this, "")
+            toast("ล้างรหัสผ่านแล้ว — ตั้งรหัสใหม่ได้เลย")
+            refresh()
+        } else toast("ยืนยันตัวตนไม่สำเร็จ")
+    }
+
+    private fun checkUpdate() {
+        toast("กำลังตรวจอัปเดต…")
+        Updater.check(this) { info, err ->
+            when {
+                err != null -> toast("ตรวจอัปเดตไม่ได้: $err")
+                info == null -> toast("ใช้เวอร์ชันล่าสุดแล้ว (${BuildConfig.VERSION_NAME})")
+                else -> android.app.AlertDialog.Builder(this)
+                    .setTitle("มีอัปเดต ${info.tag}")
+                    .setMessage(if (info.notes.isBlank()) "ดาวน์โหลดและติดตั้งเวอร์ชันใหม่?" else info.notes.take(400))
+                    .setPositiveButton("อัปเดต") { _, _ -> doUpdate(info.apkUrl) }
+                    .setNegativeButton("ภายหลัง", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun doUpdate(url: String) {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            toast("อนุญาต \"ติดตั้งแอปที่ไม่รู้จัก\" ให้ JRFB MDM ก่อน")
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+            return
+        }
+        toast("กำลังดาวน์โหลด…")
+        Updater.downloadAndInstall(this, url, { p -> if (p % 25 == 0) toast("ดาวน์โหลด $p%") }, { err ->
+            if (err != null) toast("อัปเดตไม่สำเร็จ: $err")
+        })
     }
 
     override fun onResume() {
         super.onResume()
+        autoStart() // เครื่องบริษัท: agent ทำงานเองเสมอเมื่อมีรหัสผ่านแล้ว
         refresh()
+    }
+
+    /** เริ่ม agent อัตโนมัติถ้าตั้งรหัสผ่านแล้วและยังไม่ทำงาน */
+    private fun autoStart() {
+        if (Prefs.pinHash(this).isNotEmpty() && AgentService.instance == null) {
+            Prefs.setAgentEnabled(this, true)
+            AgentService.start(this)
+            status.postDelayed({ refresh() }, 500)
+        }
     }
 
     private fun startAgent() {
         if (Prefs.pinHash(this).isEmpty()) {
-            toast("กรุณาตั้ง PIN ก่อน")
+            toast("กรุณาตั้งรหัสผ่านก่อน")
             return
         }
         Prefs.setAgentEnabled(this, true)
@@ -107,8 +174,8 @@ class AgentSetupActivity : AppCompatActivity() {
             finish()
         }
         if (Prefs.pinHash(this).isEmpty()) { go(); return }
-        askText("ยืนยัน PIN", "PIN", type = PIN_INPUT) { p ->
-            if (Prefs.checkPin(this, p)) go() else toast("PIN ไม่ถูกต้อง")
+        askText("ยืนยันรหัสผ่าน", "รหัสผ่าน", type = PW_INPUT) { p ->
+            if (Prefs.checkPin(this, p)) go() else toast("รหัสผ่านไม่ถูกต้อง")
         }
     }
 

@@ -10,8 +10,8 @@ android {
         applicationId = "com.office.mdm"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     buildTypes {
@@ -20,6 +20,10 @@ android {
             // ใช้ debug key ไปก่อน — เปลี่ยนเป็น keystore ของบริษัทก่อนใช้งานจริง
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

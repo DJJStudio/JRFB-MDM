@@ -2,16 +2,34 @@ package com.office.mdm.agent
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
 import android.graphics.Path
+import android.graphics.PixelFormat
 import android.graphics.PointF
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.office.mdm.Prefs
+import com.office.mdm.dp
 import com.office.mdm.realMetrics
+import com.office.mdm.toast
 import java.util.Locale
 
 /**
@@ -32,8 +50,26 @@ class RemoteInputService : AccessibilityService() {
     @Volatile
     private var autoAcceptUntil = 0L
 
+    // ---- app lock ----
+    private var wm: WindowManager? = null
+    private var lockView: View? = null
+    private var lockedPkg: String? = null
+    private val unlocked = HashMap<String, Long>()
+    private var lastPkg: String? = null
+    private var launcherPkgs: Set<String> = emptySet()
+
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            unlocked.clear() // ปิดจอแล้วให้ล็อกแอปใหม่ทุกตัว
+            removeLock()
+        }
+    }
+
     override fun onServiceConnected() {
         instance = this
+        wm = getSystemService(WindowManager::class.java)
+        launcherPkgs = resolveLaunchers()
+        runCatching { registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -43,6 +79,8 @@ class RemoteInputService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
+        removeLock()
+        runCatching { unregisterReceiver(screenOff) }
         super.onDestroy()
     }
 
@@ -53,14 +91,105 @@ class RemoteInputService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (SystemClock.uptimeMillis() < autoAcceptUntil &&
-            event?.packageName?.toString()?.contains("systemui") == true
-        ) {
+        val pkg = event?.packageName?.toString()
+        if (SystemClock.uptimeMillis() < autoAcceptUntil && pkg?.contains("systemui") == true) {
             confirmProjection(0)
+        }
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null) {
+            checkAppLock(pkg)
         }
     }
 
     override fun onInterrupt() {}
+
+    // ---------- ล็อกแอป (ต้องใส่รหัสก่อนเปิด) ----------
+
+    private fun resolveLaunchers(): Set<String> = runCatching {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        packageManager.queryIntentActivities(i, 0).map { it.activityInfo.packageName }.toSet()
+    }.getOrDefault(emptySet())
+
+    private fun checkAppLock(pkg: String) {
+        if (pkg == packageName) return
+        if (lockView != null && pkg != lockedPkg) removeLock()
+        if (pkg.contains("systemui") || pkg in launcherPkgs) { lastPkg = pkg; return }
+        val locked = Prefs.lockedApps(this)
+        lastPkg?.let { if (it != pkg) unlocked.remove(it) } // ออกจากแอปเดิม -> ล็อกใหม่รอบหน้า
+        lastPkg = pkg
+        if (pkg in locked && !unlocked.containsKey(pkg)) showLock(pkg)
+    }
+
+    private fun overlayType(): Int =
+        if (Build.VERSION.SDK_INT >= 26 && Settings.canDrawOverlays(this))
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+
+    private fun showLock(pkg: String) {
+        if (lockView != null) return
+        val appName = runCatching {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+        }.getOrDefault(pkg)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#0D1117"))
+            setPadding(dp(32), dp(32), dp(32), dp(32))
+        }
+        root.addView(TextView(this).apply { text = "🔒"; textSize = 48f; gravity = Gravity.CENTER })
+        root.addView(TextView(this).apply {
+            text = "$appName ถูกล็อก\nใส่รหัสผ่านเพื่อเปิด"
+            setTextColor(Color.WHITE); textSize = 18f; gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(16))
+        })
+        val et = EditText(this).apply {
+            hint = "รหัสผ่าน"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            width = dp(240)
+        }
+        root.addView(et)
+        val msg = TextView(this).apply { setTextColor(Color.parseColor("#F85149")); textSize = 13f }
+        root.addView(msg)
+        root.addView(Button(this).apply {
+            text = "ปลดล็อก"; isAllCaps = false
+            setOnClickListener {
+                if (Prefs.checkPin(this@RemoteInputService, et.text.toString())) {
+                    unlocked[pkg] = SystemClock.uptimeMillis()
+                    removeLock()
+                } else {
+                    msg.text = "รหัสผ่านไม่ถูกต้อง"; et.setText("")
+                }
+            }
+        })
+        root.addView(Button(this).apply {
+            text = "ยกเลิก (กลับหน้าหลัก)"; isAllCaps = false
+            setOnClickListener { performGlobalAction(GLOBAL_ACTION_HOME); removeLock() }
+        })
+
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+            PixelFormat.OPAQUE
+        ).apply {
+            dimAmount = 1f
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        runCatching {
+            wm?.addView(root, lp)
+            lockView = root
+            lockedPkg = pkg
+        }.onFailure { toast("แสดงหน้าล็อกแอปไม่ได้ (เปิดสิทธิ์ 'แสดงทับแอปอื่น' ให้ JRFB MDM)") }
+    }
+
+    private fun removeLock() {
+        lockView?.let { v -> runCatching { wm?.removeView(v) } }
+        lockView = null
+        lockedPkg = null
+    }
 
     // ---------- กดยอมรับกล่อง MediaProjection อัตโนมัติ ----------
 

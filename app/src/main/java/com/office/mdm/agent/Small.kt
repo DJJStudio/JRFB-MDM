@@ -1,6 +1,7 @@
 package com.office.mdm.agent
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.admin.DeviceAdminReceiver
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -11,8 +12,11 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -20,6 +24,32 @@ import com.office.mdm.Prefs
 
 /** Device Admin — ใช้สำหรับล็อกหน้าจอจากระยะไกล */
 class AdminReceiver : DeviceAdminReceiver()
+
+/**
+ * ปลุกหน้าจอ + ปัดปลดล็อก (ใช้ได้กับล็อกแบบ None/ปัด ที่ไม่มี PIN)
+ * ถ้าเครื่องตั้ง PIN/รหัสไว้ จะเด้งหน้าให้กรอกรหัส (ปลดแทนกันไม่ได้ตามระบบ Android)
+ */
+class WakeUnlockActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+            )
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val km = getSystemService(KeyguardManager::class.java)
+        runCatching { km.requestDismissKeyguard(this, null) }
+        // ปิดตัวเองหลังปลดล็อกเสร็จ เพื่อไม่บังหน้าจอจริง
+        Handler(Looper.getMainLooper()).postDelayed({ finish() }, 1200)
+    }
+}
 
 /** เปิด Agent อัตโนมัติหลังรีสตาร์ทเครื่อง */
 class BootReceiver : BroadcastReceiver() {

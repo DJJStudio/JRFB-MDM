@@ -99,6 +99,7 @@ class AgentSession(private val svc: AgentService, private val conn: Conn) : Thre
                 "key" -> input { it.global(o.getString("k")) }
                 "text" -> input { if (!it.typeText(o.getString("s"))) err("ไม่พบช่องพิมพ์ที่โฟกัสอยู่") }
                 "lock" -> lock()
+                "unlock" -> { svc.unlockScreen(); send("ok", "op" to "unlock") }
 
                 // ----- ไฟล์ -----
                 "ls" -> ls(o.getString("path"))

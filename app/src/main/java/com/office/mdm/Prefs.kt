@@ -20,6 +20,13 @@ object Prefs {
     fun agentEnabled(c: Context) = p(c).getBoolean("agent_on", false)
     fun setAgentEnabled(c: Context, on: Boolean) = p(c).edit().putBoolean("agent_on", on).apply()
 
+    /** แอปที่ถูกล็อก (ต้องใส่รหัสก่อนเปิด) */
+    fun lockedApps(c: Context): Set<String> =
+        p(c).getStringSet("locked_apps", emptySet())?.toSet() ?: emptySet()
+
+    fun setLockedApps(c: Context, pkgs: Set<String>) =
+        p(c).edit().putStringSet("locked_apps", pkgs).apply()
+
     /** Admin จำ PIN ล่าสุดของแต่ละเครื่อง */
     fun savedPin(c: Context, host: String): String = p(c).getString("pin_$host", "") ?: ""
     fun savePin(c: Context, host: String, pin: String) = p(c).edit().putString("pin_$host", pin).apply()
