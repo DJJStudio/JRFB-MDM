@@ -24,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Locale
@@ -37,8 +38,39 @@ class MainActivity : Activity() {
     private val dp by lazy { resources.displayMetrics.density }
     private fun px(v: Int) = (v * dp).toInt()
 
+    private var uiBuilt = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // ตั้งรหัสแล้ว → ต้องใส่รหัส IT ก่อนเข้าหน้าตั้งค่า (พนักงานเปิดเองไม่ได้)
+        if (Prefs.hasPassword(this)) showGate() else buildUi()
+    }
+
+    /** ด่านรหัสผ่านก่อนเข้าหน้าตั้งค่า */
+    private fun showGate() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(24), px(40), px(24), px(24))
+        }
+        setContentView(ScrollView(this).apply { addView(root) })
+        root.addView(title("JRFB MDM Lite"))
+        root.addView(label("🔒 ใส่รหัสผ่าน IT เพื่อเข้าหน้าตั้งค่า"))
+        val pw = EditText(this).apply {
+            hint = "รหัสผ่าน"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        root.addView(pw)
+        val msg = TextView(this).apply { textSize = 13f }
+        root.addView(msg)
+        root.addView(button("เข้า") {
+            if (Prefs.checkPassword(this, pw.text.toString())) buildUi()
+            else { msg.text = "รหัสผ่านไม่ถูกต้อง"; pw.setText("") }
+        })
+        root.addView(button("ออก") { finish() })
+    }
+
+    private fun buildUi() {
+        uiBuilt = true
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(16), px(16), px(16), px(16))
@@ -64,9 +96,9 @@ class MainActivity : Activity() {
                 ensureService()
             }
         })
-        root.addView(button("ลืมรหัสผ่าน / รีเซ็ต") {
+        root.addView(button("ล้าง/เปลี่ยนรหัสผ่าน") {
             AlertDialog.Builder(this)
-                .setMessage("ล้างรหัสผ่าน? (ตั้งใหม่ได้ทันที)")
+                .setMessage("ล้างรหัสผ่าน? (ตั้งใหม่ได้ทันที)\nหลังล้าง ใครก็เปิดหน้านี้ได้จนกว่าจะตั้งรหัสใหม่")
                 .setPositiveButton("ล้าง") { _, _ -> Prefs.setPassword(this, ""); toast("ล้างแล้ว") }
                 .setNegativeButton("ยกเลิก", null).show()
         })
@@ -127,13 +159,38 @@ class MainActivity : Activity() {
     }
 
     private fun openDownload(info: Updater.Info) {
-        val url = info.apkUrl ?: Updater.RELEASES
+        val url = info.apkUrl
+        if (url == null) { openInBrowser(Updater.RELEASES); return }
+        toast("กำลังดาวน์โหลด…")
+        Thread {
+            val dest = File(getExternalFilesDir(null), "jrfb-mdm-lite-update.apk")
+            val ok = SecureDownload.download(this, url, dest) { p ->
+                if (p % 25 == 0) runOnUiThread { toast("ดาวน์โหลด $p%") }
+            }
+            runOnUiThread {
+                if (ok) installApk(dest)
+                else {
+                    toast("ดาวน์โหลดในแอปไม่สำเร็จ — ลองเปิดเบราว์เซอร์")
+                    openInBrowser(url)
+                }
+            }
+        }.start()
+    }
+
+    private fun installApk(f: File) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            toast("กำลังเปิดดาวน์โหลด — เปิดไฟล์ที่โหลดเสร็จเพื่อติดตั้งทับ")
+            val i = Intent(Intent.ACTION_VIEW)
+            i.setDataAndType(Uri.fromFile(f), "application/vnd.android.package-archive")
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(i)
         } catch (e: Exception) {
-            toast("เปิดลิงก์ดาวน์โหลดไม่ได้")
+            toast("เปิดตัวติดตั้งไม่ได้ (เปิด 'ไม่ทราบที่มา' ในตั้งค่า)")
         }
+    }
+
+    private fun openInBrowser(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        catch (e: Exception) { toast("เปิดลิงก์ดาวน์โหลดไม่ได้") }
     }
 
     /** ตั้งแต่ Android 5.0 การล็อกแอปต้องเปิด "Usage access" ให้แอปนี้ก่อน */
@@ -165,8 +222,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        showInfo()
-        ensureService()
+        ensureService()            // ให้บริการล็อกทำงานเสมอ แม้ยังไม่ผ่านด่านรหัส
+        if (uiBuilt) showInfo()    // อัปเดตข้อมูลเฉพาะเมื่อเข้าหน้าตั้งค่าแล้ว
     }
 
     private fun ensureService() {

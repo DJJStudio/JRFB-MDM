@@ -11,8 +11,8 @@ android {
         applicationId = "com.office.mdm.lite"
         minSdk = 15          // Android 4.0.3 (ติดตั้งบนเครื่องเก่าได้)
         targetSdk = 24       // ขั้นต่ำที่ Android ใหม่ยอมให้ติดตั้ง; บน Android 4 พฤติกรรมเหมือนเดิม
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
 
     buildTypes {
