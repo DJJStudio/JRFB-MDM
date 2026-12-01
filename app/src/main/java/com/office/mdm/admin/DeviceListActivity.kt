@@ -67,12 +67,14 @@ class DeviceListActivity : AppCompatActivity() {
                 recent.take(5).forEach { h -> button("🕘 $h") { askPin(Dev(h, h, MDM_PORT)) } }
             }
 
-            text("\nสแกนข้าม VLAN (ค้นหาอัตโนมัติไม่ข้ามวง — ใส่ subnet ปลายทางเอง)", 17f, true)
-            val sub = input("เช่น 192.168.50", "")
-            button("🔎 สแกน subnet นี้") {
+            text("\nสแกนข้าม VLAN (เลือกวง หรือพิมพ์วงอื่นเอง)", 17f, true)
+            val sub = input("เช่น 192.168.88", "192.168.101")   // ค่าเริ่มต้น = วงหลัก
+            button("🔎 สแกนวง 192.168.100") { sub.setText("192.168.100"); scanSubnet("192.168.100") }
+            button("🔎 สแกนวง 192.168.101") { sub.setText("192.168.101"); scanSubnet("192.168.101") }
+            button("🔎 สแกนวงที่พิมพ์เอง") {
                 val p = sub.text.toString().trim().trimEnd('.')
                 if (Regex("""^\d{1,3}\.\d{1,3}\.\d{1,3}$""").matches(p)) scanSubnet(p)
-                else toast("ใส่ 3 ชุดแรกของ subnet เช่น 192.168.50")
+                else toast("ใส่ 3 ชุดแรกของ subnet เช่น 192.168.88")
             }
             text("ต้องให้ VLAN route ถึงกัน และเปิดพอร์ต $WEB_PORT/$MDM_PORT ระหว่างวง", 12f)
 

@@ -116,7 +116,9 @@
         </receiver>
 
         <!-- Admin (เครื่อง IT) -->
-        <activity android:name=".admin.DeviceListActivity" />
+        <activity
+            android:name=".admin.DeviceListActivity"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".admin.DeviceActivity" />
         <activity
             android:name=".admin.ScreenActivity"

@@ -58,11 +58,27 @@ fun fmtSize(b: Long): String {
 
 fun View.applySystemInsets(extra: Int = 0) {
     ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
-        val b = insets.getInsets(
-            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime() or
-                WindowInsetsCompat.Type.displayCutout()
+        val bars = insets.getInsets(
+            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         )
-        v.setPadding(b.left + extra, b.top + extra, b.right + extra, b.bottom + extra)
+        val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        // เว้นที่ด้านล่างให้พ้นคีย์บอร์ด (เลือกค่ามากกว่า ระหว่าง system bar กับ IME)
+        v.setPadding(bars.left + extra, bars.top + extra, bars.right + extra, maxOf(bars.bottom, ime) + extra)
+        // คีย์บอร์ดเด้ง → เลื่อนช่องที่กำลังพิมพ์ขึ้นมาเหนือคีย์บอร์ด
+        // (บน edge-to-edge/targetSdk ใหม่ หน้าต่างไม่หด adjustResize เลยไม่เลื่อนให้ ต้องคำนวณเอง)
+        if (ime > 0 && v is ScrollView) {
+            val sv = v
+            sv.post {
+                val f = sv.findFocus() ?: return@post
+                val r = android.graphics.Rect(0, 0, f.width, f.height)
+                sv.offsetDescendantRectToMyCoords(f, r)      // r = ตำแหน่งช่องในเนื้อหา
+                val margin = f.context.dp(16)
+                val visibleH = sv.height - sv.paddingBottom   // พื้นที่เหนือคีย์บอร์ด
+                if (r.bottom + margin > sv.scrollY + visibleH) {
+                    sv.smoothScrollTo(0, r.bottom + margin - visibleH)
+                }
+            }
+        }
         insets
     }
 }

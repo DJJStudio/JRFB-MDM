@@ -135,19 +135,31 @@ $btnRemote.BackColor = [System.Drawing.Color]::FromArgb(35,134,54)
 $btnRemote.ForeColor = [System.Drawing.Color]::White
 $form.Controls.Add($btnRemote)
 
-# --- แถว 2: ข้าม VLAN ---
+# --- แถว 2: เลือกวง/ข้าม VLAN (dropdown — ไม่ต้องพิมพ์) ---
 $lblSub = New-Object System.Windows.Forms.Label
-$lblSub.Text = "สแกนวงอื่น/ข้าม VLAN (เช่น 192.168.50):"
+$lblSub.Text = "เลือกวง หรือพิมพ์วงอื่นเอง:"
 $lblSub.Location = New-Object System.Drawing.Point(16, 432)
 $lblSub.AutoSize = $true
 $form.Controls.Add($lblSub)
 
-$txtSub = New-Object System.Windows.Forms.TextBox
-$txtSub.Location = New-Object System.Drawing.Point(300, 428)
-$txtSub.Size = New-Object System.Drawing.Size(130, 26)
-$txtSub.BackColor = [System.Drawing.Color]::FromArgb(22,27,34)
-$txtSub.ForeColor = [System.Drawing.Color]::FromArgb(230,237,243)
-$form.Controls.Add($txtSub)
+$cboSub = New-Object System.Windows.Forms.ComboBox
+$cboSub.DropDownStyle = 'DropDown'   # เลือกจากรายการ หรือจะพิมพ์เพิ่มเองก็ได้
+$cboSub.Location = New-Object System.Drawing.Point(300, 428)
+$cboSub.Size = New-Object System.Drawing.Size(130, 26)
+$cboSub.DropDownWidth = 200
+$cboSub.BackColor = [System.Drawing.Color]::FromArgb(22,27,34)
+$cboSub.ForeColor = [System.Drawing.Color]::FromArgb(230,237,243)
+$cboSub.FlatStyle = "Flat"
+$form.Controls.Add($cboSub)
+
+# เติมรายการวงให้เลือก: เอาแค่ 2 วงประจำบริษัท (ค่าเริ่มต้น 192.168.101)
+function Fill-SubnetList {
+    $cboSub.Items.Clear()
+    [void]$cboSub.Items.Add('192.168.100')
+    [void]$cboSub.Items.Add('192.168.101')
+    $cboSub.Text = '192.168.101'   # เริ่มต้นที่วงหลัก
+}
+Fill-SubnetList
 
 $btnScanSub = New-Object System.Windows.Forms.Button
 $btnScanSub.Text = "สแกนวงนี้"
@@ -230,8 +242,8 @@ $btnScan.Add_Click({
 })
 
 $btnScanSub.Add_Click({
-    $p = $txtSub.Text.Trim().TrimEnd('.')
-    if ($p -notmatch '^\d{1,3}\.\d{1,3}\.\d{1,3}$') { $status.Text = "ใส่ 3 ชุดแรกของ subnet เช่น 192.168.50"; return }
+    $p = $cboSub.Text.Trim().TrimEnd('.')
+    if ($p -notmatch '^\d{1,3}\.\d{1,3}\.\d{1,3}$') { $status.Text = "เลือกวงจากรายการ หรือพิมพ์ 3 ชุดแรก เช่น 192.168.101"; return }
     $btnScan.Enabled = $false; $btnScanSub.Enabled = $false
     $lv.Items.Clear()
     $n = Run-Scan $p ""
@@ -246,6 +258,6 @@ $btnRemote.Add_Click({
 $lv.Add_DoubleClick({ if ($lv.SelectedItems.Count -gt 0) { Open-Url $lv.SelectedItems[0].Tag } })
 $btnJ.Add_Click({ Open-Ip $txtIp.Text $PORT })
 $btnK.Add_Click({ Open-Ip $txtIp.Text $KPORT })
-$txtSub.Add_KeyDown({ if ($_.KeyCode -eq 'Enter') { $btnScanSub.PerformClick() } })
+$cboSub.Add_KeyDown({ if ($_.KeyCode -eq 'Enter') { $btnScanSub.PerformClick() } })
 
 [void]$form.ShowDialog()
