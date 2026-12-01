@@ -42,7 +42,8 @@ class AppPickerActivity : Activity() {
         val pm = packageManager
         val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         apps = pm.queryIntentActivities(main, 0)
-            .map { App(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
+            // ใช้ชื่อแอป ไม่ใช่ชื่อหน้าย่อย (บางรอมการตั้งค่าโผล่เป็น "User Define")
+            .map { App(pm.getApplicationLabel(it.activityInfo.applicationInfo).toString(), it.activityInfo.packageName) }
             .filter { it.pkg != packageName }
             .distinctBy { it.pkg }
             .sortedBy { it.name.lowercase() }

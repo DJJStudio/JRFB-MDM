@@ -42,8 +42,16 @@ class AppPickerActivity : AppCompatActivity() {
         setContentView(box)
         box.applySystemInsets(dp(12))
 
-        box.text("กำลังโหลดรายชื่อแอป…")
+        loading = box.text("กำลังโหลดรายชื่อแอป…")
         load()
+    }
+
+    private var loading: android.widget.TextView? = null
+
+    override fun onResume() {
+        super.onResume()
+        // แอปถูกพักไปพื้นหลังแล้ว → ปิดหน้านี้ ให้กลับไปเจอด่านรหัสของหน้าตั้งค่า
+        if (AgentSetupActivity.needGate) finish()
     }
 
     private fun load() {
@@ -51,7 +59,9 @@ class AppPickerActivity : AppCompatActivity() {
             val pm = packageManager
             val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val list = pm.queryIntentActivities(main, 0)
-                .map { App(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
+                // ใช้ "ชื่อแอป" ไม่ใช่ชื่อหน้าย่อย — บางรอม (iData) การตั้งค่ามีหลายไอคอน
+                // ถ้าใช้ชื่อหน้าย่อยจะโผล่เป็น "User Define" จนไม่รู้ว่าคือการตั้งค่า
+                .map { App(pm.getApplicationLabel(it.activityInfo.applicationInfo).toString(), it.activityInfo.packageName) }
                 .filter { it.pkg != packageName }
                 .distinctBy { it.pkg }
                 .sortedBy { it.name.lowercase() }
@@ -61,6 +71,7 @@ class AppPickerActivity : AppCompatActivity() {
                 val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_multiple_choice,
                     list.map { "${it.name}\n${it.pkg}" })
                 lv.adapter = adapter
+                loading?.visibility = android.view.View.GONE
                 list.forEachIndexed { i, a -> if (a.pkg in locked) lv.setItemChecked(i, true) }
             }
         }

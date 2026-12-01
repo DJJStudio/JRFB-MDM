@@ -141,7 +141,11 @@ class RemoteInputService : AccessibilityService() {
 
     private fun resolveLaunchers(): Set<String> = runCatching {
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        packageManager.queryIntentActivities(i, 0).map { it.activityInfo.packageName }.toSet()
+        packageManager.queryIntentActivities(i, 0)
+            // การตั้งค่ามี FallbackHome (หน้าโฮมชั่วคราวตอนบูต) — ห้ามนับเป็น launcher
+            // ไม่งั้นแอปการตั้งค่าจะไม่ถูกล็อกเลยแม้จะติ๊กไว้
+            .filter { !it.activityInfo.name.endsWith("FallbackHome") && it.activityInfo.packageName != "com.android.settings" }
+            .map { it.activityInfo.packageName }.toSet()
     }.getOrDefault(emptySet())
 
     /** แพ็กเกจของคีย์บอร์ด (IME) ทั้งหมด — ต้องข้าม ไม่งั้นแป้นพิมพ์เด้งขึ้นจะทำให้ล็อกวนไม่เลิก */
@@ -159,10 +163,12 @@ class RemoteInputService : AccessibilityService() {
             if (pkg == lockedPkg) return                  // ยังอยู่แอปที่ล็อก -> คงหน้าล็อก
             removeLock()                                  // เปลี่ยนไปแอปอื่น -> เอาหน้าล็อกเดิมออก
         }
-        if (pkg in launcherPkgs) { lastPkg = pkg; return }
-        val locked = Prefs.lockedApps(this)
-        lastPkg?.let { if (it != pkg) unlocked.remove(it) } // ออกจากแอปเดิม -> ล็อกใหม่รอบหน้า
+        // ออกจากแอปเดิม (รวมถึงกลับหน้าโฮม) -> ล็อกใหม่รอบหน้า
+        // เดิมเช็กหน้าโฮมแล้ว return ก่อนบรรทัดนี้ ทำให้ปลดรหัสครั้งเดียวแล้วไม่ล็อกอีกจนปิดจอ
+        lastPkg?.let { if (it != pkg) unlocked.remove(it) }
         lastPkg = pkg
+        if (pkg in launcherPkgs) return
+        val locked = Prefs.lockedApps(this)
         if (pkg in locked && !unlocked.containsKey(pkg)) showLock(pkg)
     }
 

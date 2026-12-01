@@ -40,9 +40,37 @@ class AgentSetupActivity : AppCompatActivity() {
     private val dpm by lazy { getSystemService(DevicePolicyManager::class.java) }
 
     private var uiReady = false
+    private var gateDialog: android.app.AlertDialog? = null
+
+    companion object {
+        /** true = แอปเพิ่งถูกพักไปพื้นหลัง (ไม่มีหน้าไหนของเราเปิดอยู่) → กลับมาต้องใส่รหัสใหม่ */
+        @Volatile var needGate = false
+        private val started = HashSet<Int>()   // หน้าที่เปิดอยู่ (นับเฉพาะที่เห็นตอน start)
+        private var watching = false
+
+        /** นับหน้าของแอปที่เปิดอยู่ — เดินระหว่างหน้าในแอปไม่นับ ออกไปแอปอื่น/หน้าโฮมถึงนับ */
+        fun watch(app: android.app.Application) {
+            if (watching) return
+            watching = true
+            app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+                override fun onActivityStarted(a: android.app.Activity) { started.add(System.identityHashCode(a)) }
+                override fun onActivityStopped(a: android.app.Activity) {
+                    if (!started.remove(System.identityHashCode(a))) return  // หน้าที่ไม่ได้นับไว้ (เช่นหน้าแรกที่ปิดตัว)
+                    if (started.isEmpty() && !a.isChangingConfigurations) needGate = true
+                }
+                override fun onActivityCreated(a: android.app.Activity, b: Bundle?) {}
+                override fun onActivityResumed(a: android.app.Activity) {}
+                override fun onActivityPaused(a: android.app.Activity) {}
+                override fun onActivitySaveInstanceState(a: android.app.Activity, b: Bundle) {}
+                override fun onActivityDestroyed(a: android.app.Activity) {}
+            })
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        watch(application)
+        needGate = false
         // เครื่องบริษัท: agent ต้องทำงานเองแม้พนักงานยังไม่ผ่านด่านรหัส
         if (Prefs.pinHash(this).isNotEmpty() && AgentService.instance == null) {
             Prefs.setAgentEnabled(this, true)
@@ -54,6 +82,7 @@ class AgentSetupActivity : AppCompatActivity() {
 
     /** ด่านรหัสผ่านก่อนเข้าหน้าตั้งค่า */
     private fun promptGate() {
+        if (gateDialog?.isShowing == true) return
         if (!uiReady) setContentView(LinearLayout(this).apply { setBackgroundColor(Color.parseColor("#0D1117")) })
         val pad = dp(20)
         val et = EditText(this).apply { hint = "รหัสผ่าน"; inputType = PW_INPUT; setPadding(pad, pad, pad, pad) }
@@ -73,6 +102,7 @@ class AgentSetupActivity : AppCompatActivity() {
             }
             d.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener { d.dismiss(); forgotPassword() }
         }
+        gateDialog = d
         d.show()
     }
 
@@ -187,6 +217,11 @@ class AgentSetupActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // กลับมาจากพื้นหลัง (หน้าโฮม/แอปอื่น) → ซ่อนหน้าตั้งค่าแล้วถามรหัสใหม่ทุกครั้ง
+        if (needGate) {
+            needGate = false
+            if (Prefs.pinHash(this).isNotEmpty()) { uiReady = false; promptGate(); return }
+        }
         if (!uiReady) return // ยังไม่ผ่านด่านรหัส — อย่าแตะ UI ที่ยังไม่สร้าง
         autoStart() // เครื่องบริษัท: agent ทำงานเองเสมอเมื่อมีรหัสผ่านแล้ว
         refresh()

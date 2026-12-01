@@ -49,12 +49,12 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleRelease :lite:assembleDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleRelease :lite:assembleRelease --no-daemon --stacktrace
 
       - name: Rename APKs
         run: |
           cp app/build/outputs/apk/release/app-release.apk jrfb-mdm.apk
-          cp lite/build/outputs/apk/debug/lite-debug.apk jrfb-mdm-lite.apk
+          cp lite/build/outputs/apk/release/lite-release.apk jrfb-mdm-lite.apk
 
       - name: Package Windows scanner
         run: |
