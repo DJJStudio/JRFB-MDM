@@ -138,8 +138,7 @@ class RemoteInputService : AccessibilityService() {
         }
         // Android 12+: ดึงแถบแจ้งเตือนลงมาจะได้แค่ TYPE_WINDOWS_CHANGED (หน้าต่าง systemui ได้โฟกัส)
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED && Kiosk.active(this)) {
-            val active = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
-            if (active != null && active.contains("systemui")) enforceKiosk(active, "")
+            if (SystemClock.uptimeMillis() >= autoAcceptUntil && shadeOpen()) enforceKiosk("com.android.systemui", "")
             return
         }
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null) {
@@ -154,6 +153,25 @@ class RemoteInputService : AccessibilityService() {
 
     private var lastKioskKick = 0L
 
+    /**
+     * แถบแจ้งเตือน/ตั้งค่าด่วนเปิดอยู่ไหม — ดูจากหน้าต่างระบบ (TYPE_SYSTEM) ที่ active และสูงเกินครึ่งจอ
+     * (บางรอม เช่น Android 14 ของ Keyence หน้าต่างนี้ไม่มีชื่อ/อ่านแพ็กเกจไม่ได้ เลยเช็กจากชนิด+ขนาดแทน)
+     */
+    private fun shadeOpen(): Boolean {
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        if (km?.isKeyguardLocked == true) return false   // หน้าล็อกจอก็เป็นหน้าต่างระบบเต็มจอ — ห้ามยุ่ง
+        val screenH = resources.displayMetrics.heightPixels
+        val ws = runCatching { windows }.getOrNull() ?: return false
+        return ws.any { w ->
+            if (w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM) return@any false
+            if (!w.isActive && !w.isFocused) return@any false
+            val r = android.graphics.Rect(); w.getBoundsInScreen(r)
+            if (r.height() < screenH / 2) return@any false
+            val pkg = runCatching { w.root?.packageName?.toString() }.getOrNull()
+            pkg == null || pkg.contains("systemui")
+        }
+    }
+
     /** บังคับโหมด Kiosk — คืน true ถ้าจัดการเหตุการณ์นี้แล้ว (ไม่ต้องเช็กล็อกแอปต่อ) */
     private fun enforceKiosk(pkg: String, cls: String): Boolean {
         // เมนูเพาเวอร์ (รีบูต/ปิดเครื่อง) — ปิดทิ้งทันที
@@ -164,11 +182,15 @@ class RemoteInputService : AccessibilityService() {
         if (pkg == packageName || pkg in imePkgs) return false
         if (pkg.contains("permissioncontroller") || pkg == "android") return false // กล่องขอสิทธิ์/ระบบของแอปที่อนุญาต
         if (pkg.contains("systemui")) {
+            // กล่อง "แชร์หน้าจอ" ตอน IT ดูจอระยะไกล — ห้ามกดย้อนกลับ ไม่งั้นกล่องถูกยกเลิกทุกครั้ง
+            if (cls.contains("MediaProjection", ignoreCase = true) ||
+                SystemClock.uptimeMillis() < autoAcceptUntil) return true
             // แถบแจ้งเตือน/ตั้งค่าด่วน (เปิด-ปิด WiFi) — พับกลับ (ยกเว้นหน้าล็อกจอ)
             val km = getSystemService(android.app.KeyguardManager::class.java)
             if (km?.isKeyguardLocked != true) {
-                if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-                else performGlobalAction(GLOBAL_ACTION_BACK)
+                // บางรอม (เช่น Keyence Android 14) ปฏิเสธคำสั่งพับแถบ → ใช้ปุ่มย้อนกลับแทน
+                val ok = Build.VERSION.SDK_INT >= 31 && performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+                if (!ok) performGlobalAction(GLOBAL_ACTION_BACK)
             }
             return true
         }

@@ -54,6 +54,10 @@ class WakeUnlockActivity : AppCompatActivity() {
 /** เปิด Agent อัตโนมัติหลังรีสตาร์ทเครื่อง */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // LOCKED_BOOT_COMPLETED มาก่อนเครื่องปลดล็อกพื้นที่เก็บข้อมูล — อ่าน Prefs ตอนนี้แอปจะ crash
+        // รอ BOOT_COMPLETED (หลังปลดล็อก) แทน
+        val um = context.getSystemService(android.os.UserManager::class.java)
+        if (um?.isUserUnlocked == false) return
         if (Prefs.role(context) == "agent" && Prefs.agentEnabled(context)) {
             runCatching { AgentService.start(context) }
         }
