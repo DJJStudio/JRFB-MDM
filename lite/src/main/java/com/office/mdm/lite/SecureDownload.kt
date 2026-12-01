@@ -73,7 +73,8 @@ object SecureDownload {
         }
     }
 
-    private fun tlsFactory(ctx: Context): SSLSocketFactory {
+    /** สร้าง SSLSocketFactory ที่เชื่อถือ CA ระบบ + ISRG Root และบังคับ TLSv1.2 (ใช้ร่วมกับ Updater) */
+    fun tlsFactory(ctx: Context): SSLSocketFactory {
         val cf = CertificateFactory.getInstance("X.509")
         val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
         intArrayOf(R.raw.isrg_root_x1, R.raw.isrg_root_x2).forEachIndexed { i, res ->

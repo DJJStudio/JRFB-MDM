@@ -39,11 +39,13 @@ class MainActivity : Activity() {
     private fun px(v: Int) = (v * dp).toInt()
 
     private var uiBuilt = false
+    private var locked = false   // true = ต้องใส่รหัส IT ก่อนเข้าหน้าตั้งค่า
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // ตั้งรหัสแล้ว → ต้องใส่รหัส IT ก่อนเข้าหน้าตั้งค่า (พนักงานเปิดเองไม่ได้)
-        if (Prefs.hasPassword(this)) showGate() else buildUi()
+        locked = Prefs.hasPassword(this)
+        if (!locked) buildUi()   // ถ้า locked ปล่อยให้ onResume เป็นคนโชว์ด่าน
     }
 
     /** ด่านรหัสผ่านก่อนเข้าหน้าตั้งค่า */
@@ -63,7 +65,7 @@ class MainActivity : Activity() {
         val msg = TextView(this).apply { textSize = 13f }
         root.addView(msg)
         root.addView(button("เข้า") {
-            if (Prefs.checkPassword(this, pw.text.toString())) buildUi()
+            if (Prefs.checkPassword(this, pw.text.toString())) { locked = false; buildUi() }
             else { msg.text = "รหัสผ่านไม่ถูกต้อง"; pw.setText("") }
         })
         root.addView(button("ออก") { finish() })
@@ -126,7 +128,7 @@ class MainActivity : Activity() {
     private fun autoCheckUpdate() {
         if (checkedThisRun) return
         checkedThisRun = true
-        Updater.check { info ->
+        Updater.check(this) { info ->
             runOnUiThread {
                 if (info != null && info.tag.isNotEmpty() && info.tag != Prefs.skippedVersion(this)) {
                     promptUpdate(info, auto = true)
@@ -137,7 +139,7 @@ class MainActivity : Activity() {
 
     private fun manualCheck() {
         toast("กำลังตรวจสอบ…")
-        Updater.check { info ->
+        Updater.check(this) { info ->
             runOnUiThread {
                 if (info == null) toast("ตรวจสอบไม่ได้ — เช็กการเชื่อมต่ออินเทอร์เน็ต")
                 else promptUpdate(info, auto = false)
@@ -222,8 +224,15 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        ensureService()            // ให้บริการล็อกทำงานเสมอ แม้ยังไม่ผ่านด่านรหัส
-        if (uiBuilt) showInfo()    // อัปเดตข้อมูลเฉพาะเมื่อเข้าหน้าตั้งค่าแล้ว
+        ensureService()                 // ให้บริการล็อกทำงานเสมอ แม้ยังไม่ผ่านด่านรหัส
+        if (locked) showGate()          // กลับเข้าแอพใหม่ → ถามรหัสทุกครั้ง
+        else if (uiBuilt) showInfo()    // อัปเดตข้อมูลเฉพาะเมื่อเข้าหน้าตั้งค่าแล้ว
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // ออกจากแอพ/สลับไปแอพอื่น → ครั้งหน้าต้องใส่รหัสใหม่
+        if (Prefs.hasPassword(this)) locked = true
     }
 
     private fun ensureService() {

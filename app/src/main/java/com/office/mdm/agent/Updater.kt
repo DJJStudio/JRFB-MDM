@@ -34,7 +34,11 @@ object Updater {
                 var apk = ""
                 for (i in 0 until assets.length()) {
                     val a = assets.getJSONObject(i)
-                    if (a.getString("name").endsWith(".apk", true)) { apk = a.getString("browser_download_url"); break }
+                    val name = a.getString("name")
+                    // แอปเต็มต้องเอา jrfb-mdm.apk ไม่ใช่ jrfb-mdm-lite.apk (GitHub เรียง lite มาก่อน)
+                    if (name.endsWith(".apk", true) && !name.contains("lite", true)) {
+                        apk = a.getString("browser_download_url"); break
+                    }
                 }
                 when {
                     apk.isEmpty() -> post(null, "release ล่าสุดยังไม่มีไฟล์ APK")

@@ -1,8 +1,10 @@
 package com.office.mdm.lite
 
+import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 
 /**
  * ตรวจเวอร์ชันล่าสุดจาก GitHub Releases (ไม่พึ่ง AndroidX ให้รันบนเครื่องเก่าได้)
@@ -16,10 +18,13 @@ object Updater {
     data class Info(val tag: String, val apkUrl: String?)
 
     /** เรียกใน background thread ให้เอง; cb ถูกเรียกจาก background — ผู้เรียกต้อง post ไป UI เอง */
-    fun check(cb: (Info?) -> Unit) {
+    fun check(ctx: Context, cb: (Info?) -> Unit) {
         Thread {
             val info = try {
+                // บังคับ TLSv1.2 + ใบรับรองครบ ไม่งั้นบน Android 5.x handshake กับ api.github.com จะล้ม
+                val sf = SecureDownload.tlsFactory(ctx)
                 val c = (URL(API).openConnection() as HttpURLConnection).apply {
+                    if (this is HttpsURLConnection) sslSocketFactory = sf
                     connectTimeout = 8000
                     readTimeout = 8000
                     setRequestProperty("Accept", "application/vnd.github+json")
