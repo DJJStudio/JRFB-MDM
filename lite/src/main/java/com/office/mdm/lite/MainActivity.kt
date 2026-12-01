@@ -83,6 +83,57 @@ class MainActivity : Activity() {
         root.addView(button("เปิดสิทธิ์ดูการใช้แอป (Usage access) *จำเป็นสำหรับล็อกแอป") {
             openUsageAccess()
         })
+        root.addView(button("⬆️ ตรวจหาอัปเดต") { manualCheck() })
+
+        autoCheckUpdate()
+    }
+
+    // ---- ตรวจหาอัปเดตจาก GitHub ----
+    private var checkedThisRun = false
+
+    private fun autoCheckUpdate() {
+        if (checkedThisRun) return
+        checkedThisRun = true
+        Updater.check { info ->
+            runOnUiThread {
+                if (info != null && info.tag.isNotEmpty() && info.tag != Prefs.skippedVersion(this)) {
+                    promptUpdate(info, auto = true)
+                }
+            }
+        }
+    }
+
+    private fun manualCheck() {
+        toast("กำลังตรวจสอบ…")
+        Updater.check { info ->
+            runOnUiThread {
+                if (info == null) toast("ตรวจสอบไม่ได้ — เช็กการเชื่อมต่ออินเทอร์เน็ต")
+                else promptUpdate(info, auto = false)
+            }
+        }
+    }
+
+    private fun promptUpdate(info: Updater.Info, auto: Boolean) {
+        val b = AlertDialog.Builder(this)
+            .setTitle("เวอร์ชันล่าสุด: ${info.tag}")
+            .setMessage(
+                if (auto) "มีเวอร์ชันใหม่บน GitHub\nดาวน์โหลดมาติดตั้งทับได้เลย (รหัส/ข้อมูลไม่หาย)"
+                else "ดาวน์โหลดตัวล่าสุดมาติดตั้งทับ (รหัส/ข้อมูลไม่หาย)"
+            )
+            .setPositiveButton("ดาวน์โหลด") { _, _ -> openDownload(info) }
+        if (auto) b.setNegativeButton("ภายหลัง") { _, _ -> Prefs.setSkippedVersion(this, info.tag) }
+        else b.setNegativeButton("ปิด", null)
+        b.show()
+    }
+
+    private fun openDownload(info: Updater.Info) {
+        val url = info.apkUrl ?: Updater.RELEASES
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            toast("กำลังเปิดดาวน์โหลด — เปิดไฟล์ที่โหลดเสร็จเพื่อติดตั้งทับ")
+        } catch (e: Exception) {
+            toast("เปิดลิงก์ดาวน์โหลดไม่ได้")
+        }
     }
 
     /** ตั้งแต่ Android 5.0 การล็อกแอปต้องเปิด "Usage access" ให้แอปนี้ก่อน */

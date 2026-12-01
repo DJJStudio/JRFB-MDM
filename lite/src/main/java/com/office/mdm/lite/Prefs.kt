@@ -20,4 +20,8 @@ object Prefs {
 
     fun setLockedApps(c: Context, pkgs: Set<String>) =
         p(c).edit().putStringSet("locked", pkgs).apply()
+
+    // เวอร์ชัน (tag) ที่ผู้ใช้กด "ภายหลัง" ไว้ — จะไม่เด้งซ้ำจนกว่าจะมีเวอร์ชันใหม่กว่านี้
+    fun skippedVersion(c: Context): String = p(c).getString("skipver", "") ?: ""
+    fun setSkippedVersion(c: Context, v: String) = p(c).edit().putString("skipver", v).apply()
 }
