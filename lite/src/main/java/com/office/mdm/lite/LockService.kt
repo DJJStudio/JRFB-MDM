@@ -12,23 +12,24 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
+import android.os.SystemClock
 
 /**
  * เฝ้าดูแอปที่เปิดอยู่ แล้วถ้าเป็นแอปที่ถูกล็อกและยังไม่ปลด → เปิด LockActivity ให้ใส่รหัส
  *
- * วิธีหาแอปหน้าสุด:
- *  - Android 5.0+ (API 21+): ใช้ UsageStatsManager (ต้องเปิดสิทธิ์ "Usage access")
- *    เพราะ getRunningTasks คืนแค่ task ของแอปตัวเองตั้งแต่ Lollipop
- *  - Android 4.x (API < 21): ใช้ getRunningTasks ได้ตามปกติ
+ * หาแอปหน้าสุด:
+ *  - Android 5.0+ (API 21+): UsageStatsManager (ต้องเปิดสิทธิ์ "Usage access")
+ *    ต้องดูทั้ง event เข้า (FOREGROUND) และออก (BACKGROUND) ไม่งั้นพอกดโฮมแล้ว
+ *    บางรอม launcher ไม่ปล่อย event เข้า → จะคิดว่ายังอยู่แอปเดิม แล้วล็อกซ้ำไม่ได้
+ *  - Android 4.x (API < 21): getRunningTasks
  */
 class LockService : Service() {
 
     companion object {
         private const val NID = 101
         private const val CH = "mdmlite"
-        // แอปที่ปลดล็อกแล้วในรอบนี้ (เคลียร์เมื่อออกจากแอป)
-        val unlocked = HashSet<String>()
-        @Volatile var lockShowing = false
+        // แอปที่เพิ่งปลดล็อก (ยังอยู่หน้าแอปนั้น) — ออกจากแอปเมื่อไหร่ต้องใส่รหัสใหม่
+        @Volatile var unlockedPkg: String? = null
 
         fun start(c: Context) {
             val i = Intent(c, LockService::class.java)
@@ -37,8 +38,8 @@ class LockService : Service() {
     }
 
     private val handler = Handler()
-    private var lastTop: String? = null
     private var usm: UsageStatsManager? = null
+    private var lockLaunchedAt = 0L   // กันเปิด LockActivity ซ้ำช่วงที่มันยังไม่ขึ้นหน้า
 
     private val poll = object : Runnable {
         override fun run() {
@@ -66,17 +67,18 @@ class LockService : Service() {
     }
 
     private fun checkTop() {
-        if (lockShowing) return
-        val top = topPackage() ?: return
+        val top = topPackage()
+        if (top == packageName) return               // จอล็อก/หน้าหลักของเราแสดงอยู่ — ไม่ยุ่ง (กันล็อกซ้ำ)
 
-        if (top == packageName) { lastTop = top; return }
+        val stillUnlocked = top != null && top == unlockedPkg
+        if (!stillUnlocked) unlockedPkg = null       // ออกจากแอปที่ปลดไว้ (หรือกดโฮม) → ต้องใส่รหัสใหม่
 
-        // ออกจากแอปที่ปลดไว้ → ให้ล็อกใหม่รอบหน้า
-        lastTop?.let { if (it != top) unlocked.remove(it) }
-        lastTop = top
+        if (top == null || stillUnlocked) return
+        // กันเปิดซ้ำช่วง LockActivity กำลังจะขึ้น (ยังไม่ทันเป็น foreground)
+        if (SystemClock.uptimeMillis() - lockLaunchedAt < 1500) return
 
-        if (top in Prefs.lockedApps(this) && top !in unlocked) {
-            lockShowing = true
+        if (top in Prefs.lockedApps(this)) {
+            lockLaunchedAt = SystemClock.uptimeMillis()
             val i = Intent(this, LockActivity::class.java)
             i.putExtra("pkg", top)
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -84,21 +86,23 @@ class LockService : Service() {
         }
     }
 
-    /** แพ็กเกจของแอปที่อยู่หน้าสุดตอนนี้ (null = หาไม่ได้/ไม่มีสิทธิ์) */
+    /** แพ็กเกจของแอปที่อยู่หน้าสุดตอนนี้ (null = อยู่หน้าโฮม/หาไม่ได้/ไม่มีสิทธิ์) */
     private fun topPackage(): String? {
         if (Build.VERSION.SDK_INT >= 21) {
             val u = usm ?: return null
             return try {
                 val now = System.currentTimeMillis()
-                // ย้อนหลัง 1 ชั่วโมงเผื่อโพลล์แรกหลังบูต/หลังปลดล็อกจอ
                 val events = u.queryEvents(now - 3_600_000L, now + 1_000L)
                 val e = UsageEvents.Event()
-                var pkg: String? = null
+                var fg: String? = null
                 while (events.hasNextEvent()) {
                     events.getNextEvent(e)
-                    if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) pkg = e.packageName
+                    when (e.eventType) {
+                        UsageEvents.Event.MOVE_TO_FOREGROUND -> fg = e.packageName
+                        UsageEvents.Event.MOVE_TO_BACKGROUND -> if (e.packageName == fg) fg = null
+                    }
                 }
-                pkg
+                fg
             } catch (e: Exception) { null }
         }
         // Android 4.x

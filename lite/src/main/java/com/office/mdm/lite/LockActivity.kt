@@ -58,7 +58,7 @@ class LockActivity : Activity() {
             text = "ปลดล็อก"
             setOnClickListener {
                 if (Prefs.checkPassword(this@LockActivity, et.text.toString())) {
-                    LockService.unlocked.add(pkg)
+                    LockService.unlockedPkg = pkg
                     done()
                 } else {
                     msg.text = "รหัสผ่านไม่ถูกต้อง"
@@ -74,7 +74,6 @@ class LockActivity : Activity() {
     }
 
     private fun done() {
-        LockService.lockShowing = false
         finish()
     }
 
@@ -91,8 +90,4 @@ class LockActivity : Activity() {
         done()
     }
 
-    override fun onDestroy() {
-        LockService.lockShowing = false
-        super.onDestroy()
-    }
 }
