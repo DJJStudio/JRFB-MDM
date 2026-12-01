@@ -64,6 +64,10 @@ class RemoteInputService : AccessibilityService() {
         override fun onReceive(c: Context?, i: Intent?) {
             unlocked.clear() // ปิดจอแล้วให้ล็อกแอปใหม่ทุกตัว
             removeLock()
+            // IT ปลดโหมด Kiosk ไว้ชั่วคราว → ปิดจอแล้วล็อกกลับเอง
+            if (Prefs.kioskOn(this@RemoteInputService) && Prefs.kioskSuspended(this@RemoteInputService)) {
+                Kiosk.resume(this@RemoteInputService)
+            }
         }
     }
 
@@ -73,6 +77,8 @@ class RemoteInputService : AccessibilityService() {
         launcherPkgs = resolveLaunchers()
         imePkgs = resolveImePackages()
         runCatching { registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
+        // บูตเครื่องใหม่ → โหมด Kiosk กลับมาล็อกเต็ม (ยกเลิกการปลดชั่วคราว)
+        if (Prefs.kioskOn(this)) runCatching { Kiosk.resume(this) }
         // เริ่ม Agent อัตโนมัติเมื่อ Accessibility ถูกผูก (ระบบผูกให้เองตั้งแต่บูต)
         // วิธีนี้เชื่อถือได้กว่า BOOT_COMPLETED บนรอมที่ชอบฆ่าแอปพื้นหลัง
         if (Prefs.role(this) == "agent" && Prefs.agentEnabled(this) && AgentService.instance == null) {
@@ -130,12 +136,54 @@ class RemoteInputService : AccessibilityService() {
         if (SystemClock.uptimeMillis() < autoAcceptUntil && pkg?.contains("systemui") == true) {
             confirmProjection(0)
         }
+        // Android 12+: ดึงแถบแจ้งเตือนลงมาจะได้แค่ TYPE_WINDOWS_CHANGED (หน้าต่าง systemui ได้โฟกัส)
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED && Kiosk.active(this)) {
+            val active = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+            if (active != null && active.contains("systemui")) enforceKiosk(active, "")
+            return
+        }
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null) {
+            if (Kiosk.active(this) && enforceKiosk(pkg, event.className?.toString() ?: "")) return
             checkAppLock(pkg)
         }
     }
 
     override fun onInterrupt() {}
+
+    // ---------- โหมด Kiosk ----------
+
+    private var lastKioskKick = 0L
+
+    /** บังคับโหมด Kiosk — คืน true ถ้าจัดการเหตุการณ์นี้แล้ว (ไม่ต้องเช็กล็อกแอปต่อ) */
+    private fun enforceKiosk(pkg: String, cls: String): Boolean {
+        // เมนูเพาเวอร์ (รีบูต/ปิดเครื่อง) — ปิดทิ้งทันที
+        if (cls.contains("GlobalActions", ignoreCase = true)) {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            return true
+        }
+        if (pkg == packageName || pkg in imePkgs) return false
+        if (pkg.contains("permissioncontroller") || pkg == "android") return false // กล่องขอสิทธิ์/ระบบของแอปที่อนุญาต
+        if (pkg.contains("systemui")) {
+            // แถบแจ้งเตือน/ตั้งค่าด่วน (เปิด-ปิด WiFi) — พับกลับ (ยกเว้นหน้าล็อกจอ)
+            val km = getSystemService(android.app.KeyguardManager::class.java)
+            if (km?.isKeyguardLocked != true) {
+                if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+                else performGlobalAction(GLOBAL_ACTION_BACK)
+            }
+            return true
+        }
+        if (pkg in Prefs.kioskApps(this)) return false
+        // แอปที่ไม่อนุญาต (รวมถึงการตั้งค่า/หน้าโฮมเดิม) → ดีดกลับหน้า Kiosk
+        val now = SystemClock.uptimeMillis()
+        if (now - lastKioskKick > 700) {
+            lastKioskKick = now
+            runCatching {
+                startActivity(Intent(this, KioskActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            }
+        }
+        return true
+    }
 
     // ---------- ล็อกแอป (ต้องใส่รหัสก่อนเปิด) ----------
 

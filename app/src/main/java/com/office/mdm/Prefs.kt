@@ -32,6 +32,19 @@ object Prefs {
     fun setLockedApps(c: Context, pkgs: Set<String>) =
         p(c).edit().putStringSet("locked_apps", pkgs).apply()
 
+    // ---- โหมด Kiosk ----
+    fun kioskOn(c: Context) = p(c).getBoolean("kiosk_on", false)
+    fun setKioskOn(c: Context, on: Boolean) = p(c).edit().putBoolean("kiosk_on", on).apply()
+    /** IT ปลดล็อกชั่วคราว (เข้าตั้งค่า/แอปอื่นได้) — กลับมาล็อกเองเมื่อปิดจอ */
+    fun kioskSuspended(c: Context) = p(c).getBoolean("kiosk_suspended", false)
+    fun setKioskSuspended(c: Context, v: Boolean) = p(c).edit().putBoolean("kiosk_suspended", v).apply()
+    /** แอปที่อนุญาตให้เปิดได้ในโหมด Kiosk */
+    fun kioskApps(c: Context): Set<String> = p(c).getStringSet("kiosk_apps", emptySet())?.toSet() ?: emptySet()
+    fun setKioskApps(c: Context, pkgs: Set<String>) = p(c).edit().putStringSet("kiosk_apps", pkgs).apply()
+    /** ค่าระบบเดิมก่อนเปิด Kiosk (ไว้คืนตอนปิด) */
+    fun kioskSnapshot(c: Context): String = p(c).getString("kiosk_snapshot", "") ?: ""
+    fun setKioskSnapshot(c: Context, s: String) = p(c).edit().putString("kiosk_snapshot", s).apply()
+
     /** Admin จำ PIN ล่าสุดของแต่ละเครื่อง */
     fun savedPin(c: Context, host: String): String = p(c).getString("pin_$host", "") ?: ""
     fun savePin(c: Context, host: String, pin: String) = p(c).edit().putString("pin_$host", pin).apply()

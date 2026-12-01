@@ -47,6 +47,22 @@
         <!-- Agent (เครื่องพนักงาน) -->
         <activity android:name=".agent.AgentSetupActivity" />
         <activity android:name=".agent.AppPickerActivity" />
+        <!-- หน้าโฮมโหมด Kiosk: ปิดไว้ก่อน เปิดเฉพาะตอน IT เปิดโหมด Kiosk (ไม่งั้นระบบจะถามเลือกหน้าโฮม) -->
+        <activity
+            android:name=".agent.KioskActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:clearTaskOnLaunch="true"
+            android:stateNotNeeded="true"
+            android:excludeFromRecents="true"
+            android:label="JRFB Kiosk">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".agent.ProjectionActivity"
             android:excludeFromRecents="true"

@@ -41,6 +41,33 @@ class AgentSetupActivity : AppCompatActivity() {
 
     private var uiReady = false
     private var gateDialog: android.app.AlertDialog? = null
+    private var kioskInfo: TextView? = null
+
+    private fun toggleKiosk() {
+        if (Prefs.kioskOn(this)) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("ปิดโหมด Kiosk?")
+                .setMessage("คืนหน้าโฮมเดิม เปิดแถบด้านบน และเปิดแอปอื่นได้ตามปกติ")
+                .setPositiveButton("ปิดโหมด") { _, _ -> Kiosk.disable(this); toast("ปิดโหมด Kiosk แล้ว"); refreshKiosk() }
+                .setNegativeButton("ยกเลิก", null)
+                .show()
+        } else {
+            toast(Kiosk.enable(this))
+            refreshKiosk()
+        }
+    }
+
+    private fun refreshKiosk() {
+        val tv = kioskInfo ?: return
+        val on = Prefs.kioskOn(this)
+        val idata = IDataCore.available(this)
+        tv.text = buildString {
+            append("สถานะ: ").append(if (!on) "ปิด" else if (Prefs.kioskSuspended(this@AgentSetupActivity)) "เปิด (IT ปลดชั่วคราว)" else "เปิด — ล็อกอยู่").append('\n')
+            append("แอปที่อนุญาต: ${Prefs.kioskApps(this@AgentSetupActivity).size} แอป\n")
+            append("iData API: ").append(if (idata) "มี (ล็อกแถบด้านบน/ปุ่ม/หน้าโฮมได้จริง)" else "ไม่มี (ใช้ Accessibility ดักแทน)").append('\n')
+            if (on) append("หน้าโฮมเริ่มต้นเป็น JRFB MDM: ").append(if (Kiosk.isDefaultHome(this@AgentSetupActivity)) "ใช่" else "ยังไม่ใช่ — กดปุ่มเลือกหน้าโฮม")
+        }
+    }
 
     companion object {
         /** true = แอปเพิ่งถูกพักไปพื้นหลัง (ไม่มีหน้าไหนของเราเปิดอยู่) → กลับมาต้องใส่รหัสใหม่ */
@@ -152,10 +179,23 @@ class AgentSetupActivity : AppCompatActivity() {
             button("🔐 ล็อกแอป (เลือกแอปที่ต้องใส่รหัส)") {
                 startActivity(Intent(this@AgentSetupActivity, AppPickerActivity::class.java))
             }
+
+            text("\n🧱 โหมด Kiosk (หน้าโฮมเฉพาะแอปที่เลือก)", 17f, true)
+            kioskInfo = text("", 13f)
+            button("📋 เลือกแอปที่อนุญาตในโหมด Kiosk") {
+                startActivity(Intent(this@AgentSetupActivity, AppPickerActivity::class.java).putExtra("kiosk", true))
+            }
+            button("✅ เปิด / ⛔ ปิด โหมด Kiosk") { toggleKiosk() }
+            button("🏠 เลือก JRFB MDM เป็นหน้าโฮม (เครื่องที่ไม่ใช่ iData)") {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS)) }
+                    .onFailure { toast("เปิดหน้าตั้งค่าหน้าโฮมไม่ได้") }
+            }
             button("⬆️ ตรวจหาอัปเดตจาก GitHub") { checkUpdate() }
             text("เวอร์ชัน ${BuildConfig.VERSION_NAME}", 12f)
             button("เปลี่ยนโหมดเครื่อง (ต้องใส่รหัสผ่าน)") { switchMode() }
         }
+        // สร้างหน้าใหม่ (เช่นหลังผ่านด่านรหัส) → โหลดรายการสิทธิ์/สถานะทันที ไม่งั้นว่างจนกว่าจะออกแล้วกลับเข้ามา
+        refresh()
     }
 
     /** ลืมรหัสผ่าน: ต้องใส่ "รหัสกู้คืน" ที่ IT ตั้งไว้ พนักงานรีเซ็ตเองไม่ได้ */
@@ -262,6 +302,7 @@ class AgentSetupActivity : AppCompatActivity() {
 
     @SuppressLint("BatteryLife")
     private fun refresh() {
+        refreshKiosk()
         val running = AgentService.instance != null
         val screenOn = AgentService.instance?.capturer != null
         val owner = dpm.isDeviceOwnerApp(packageName)

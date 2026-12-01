@@ -23,12 +23,18 @@ class AppPickerActivity : AppCompatActivity() {
 
     private lateinit var lv: ListView
     private var apps = listOf<App>()
+    private val kioskMode by lazy { intent.getBooleanExtra("kiosk", false) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.text("เลือกแอปที่จะล็อก", 20f, true)
-        box.text("แอปที่ติ๊กไว้ จะต้องใส่รหัสผ่าน (รหัสเดียวกับที่ตั้งไว้) ทุกครั้งก่อนเปิด", 13f)
+        if (kioskMode) {
+            box.text("เลือกแอปที่อนุญาตในโหมด Kiosk", 20f, true)
+            box.text("หน้าโฮมจะโชว์เฉพาะแอปที่ติ๊ก แอปอื่นทั้งหมด (รวมถึงการตั้งค่า) เปิดไม่ได้", 13f)
+        } else {
+            box.text("เลือกแอปที่จะล็อก", 20f, true)
+            box.text("แอปที่ติ๊กไว้ จะต้องใส่รหัสผ่าน (รหัสเดียวกับที่ตั้งไว้) ทุกครั้งก่อนเปิด", 13f)
+        }
         if (android.os.Build.VERSION.SDK_INT < 26 || !Settings.canDrawOverlays(this)) {
             box.button("⚠️ เปิดสิทธิ์ \"แสดงทับแอปอื่น\" (แนะนำ เพื่อให้ล็อกชัวร์)") {
                 runCatching {
@@ -65,7 +71,7 @@ class AppPickerActivity : AppCompatActivity() {
                 .filter { it.pkg != packageName }
                 .distinctBy { it.pkg }
                 .sortedBy { it.name.lowercase() }
-            val locked = Prefs.lockedApps(this)
+            val locked = if (kioskMode) Prefs.kioskApps(this) else Prefs.lockedApps(this)
             runOnUiThread {
                 apps = list
                 val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_multiple_choice,
@@ -80,8 +86,13 @@ class AppPickerActivity : AppCompatActivity() {
     private fun save() {
         val sel = HashSet<String>()
         for (i in apps.indices) if (lv.isItemChecked(i)) sel.add(apps[i].pkg)
-        Prefs.setLockedApps(this, sel)
-        toast("บันทึกแล้ว: ล็อก ${sel.size} แอป")
+        if (kioskMode) {
+            Prefs.setKioskApps(this, sel)
+            toast("บันทึกแล้ว: อนุญาต ${sel.size} แอปในโหมด Kiosk")
+        } else {
+            Prefs.setLockedApps(this, sel)
+            toast("บันทึกแล้ว: ล็อก ${sel.size} แอป")
+        }
         finish()
     }
 }
