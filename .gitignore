@@ -11,3 +11,7 @@ keystore.properties
 *.jks
 *.keystore
 jrfb-mdm-scanner-windows.zip
+
+# built APKs / local artifacts
+*.apk
+gradle/gradle-daemon-jvm.properties

@@ -2,15 +2,20 @@ package com.office.mdm.lite
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Process
 import android.os.StatFs
+import android.provider.Settings
 import android.text.InputType
 import android.view.ViewGroup
 import android.widget.Button
@@ -75,6 +80,36 @@ class MainActivity : Activity() {
             if (dpm.isAdminActive(admin)) dpm.lockNow() else enableAdmin()
         })
         root.addView(button("เปิดสิทธิ์ล็อกจอ (Device Admin)") { enableAdmin() })
+        root.addView(button("เปิดสิทธิ์ดูการใช้แอป (Usage access) *จำเป็นสำหรับล็อกแอป") {
+            openUsageAccess()
+        })
+    }
+
+    /** ตั้งแต่ Android 5.0 การล็อกแอปต้องเปิด "Usage access" ให้แอปนี้ก่อน */
+    private fun hasUsageAccess(): Boolean {
+        if (Build.VERSION.SDK_INT < 21) return true
+        return try {
+            val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= 29)
+                ops.unsafeCheckOpNoThrow("android:get_usage_stats", Process.myUid(), packageName)
+            else
+                @Suppress("DEPRECATION")
+                ops.checkOpNoThrow("android:get_usage_stats", Process.myUid(), packageName)
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (e: Exception) { false }
+    }
+
+    private fun openUsageAccess() {
+        if (Build.VERSION.SDK_INT < 21) { toast("Android นี้ไม่ต้องตั้งค่านี้"); return }
+        val i = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        // พยายามพาไปที่หน้าของแอปนี้โดยตรง (บางรุ่นรองรับ)
+        runCatching { i.data = Uri.parse("package:$packageName") }
+        try {
+            startActivity(i)
+            toast("เลือก 'JRFB MDM Lite' แล้วเปิดสวิตช์ Usage access")
+        } catch (e: Exception) {
+            runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        }
     }
 
     override fun onResume() {
@@ -113,6 +148,8 @@ class MainActivity : Activity() {
             append("พื้นที่ว่าง: ${size(free)} / ${size(total)}\n")
             append("IP: ${ip()}\n")
             append("ล็อกจอ: ${if (dpm.isAdminActive(admin)) "พร้อม" else "ยังไม่เปิดสิทธิ์"}\n")
+            if (Build.VERSION.SDK_INT >= 21)
+                append("Usage access (ล็อกแอป): ${if (hasUsageAccess()) "✅ เปิดแล้ว" else "⚠️ ยังไม่เปิด — ล็อกแอปจะไม่ทำงาน"}\n")
             append("แอปที่ล็อก: ${Prefs.lockedApps(this@MainActivity).size} แอป")
         }
     }
@@ -124,12 +161,32 @@ class MainActivity : Activity() {
         return String.format(Locale.US, "%.1f %s", v, u[i])
     }
 
-    private fun ip(): String = try {
-        NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.toList() }
-            .filterIsInstance<Inet4Address>().firstOrNull()?.hostAddress ?: "-"
-    } catch (e: Exception) { "-" }
+    private fun ip(): String {
+        // 1) ดึงจาก Wi-Fi โดยตรง — เชื่อถือได้บนเครื่องเก่า (Android 5.1)
+        try {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            @Suppress("DEPRECATION")
+            val ipInt = wifi?.connectionInfo?.ipAddress ?: 0
+            if (ipInt != 0) {
+                return String.format(
+                    Locale.US, "%d.%d.%d.%d",
+                    ipInt and 0xff, (ipInt shr 8) and 0xff, (ipInt shr 16) and 0xff, (ipInt shr 24) and 0xff
+                )
+            }
+        } catch (e: Exception) { /* ลองวิธีถัดไป */ }
+        // 2) fallback: ไล่ network interface (ไม่พึ่ง isUp ที่มักเหวี่ยงบนเครื่องเก่า)
+        try {
+            for (ni in NetworkInterface.getNetworkInterfaces()) {
+                for (addr in ni.inetAddresses) {
+                    if (!addr.isLoopbackAddress && addr is Inet4Address) {
+                        val h = addr.hostAddress ?: continue
+                        if (!h.startsWith("169.254")) return h   // ข้าม link-local
+                    }
+                }
+            }
+        } catch (e: Exception) { /* ไม่มี */ }
+        return "-"
+    }
 
     // ---- ui helpers ----
     private fun title(s: String) = TextView(this).apply { text = s; textSize = 22f }

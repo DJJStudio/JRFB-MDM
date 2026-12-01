@@ -2,7 +2,11 @@ package com.office.mdm.lite
 
 import android.app.ActivityManager
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -10,13 +14,18 @@ import android.os.Handler
 import android.os.IBinder
 
 /**
- * เฝ้าดูแอปที่เปิดอยู่ (ด้วย getRunningTasks — ใช้ได้บน Android 4)
- * ถ้าเป็นแอปที่ถูกล็อก และยังไม่ปลด → เปิดหน้า LockActivity ให้ใส่รหัส
+ * เฝ้าดูแอปที่เปิดอยู่ แล้วถ้าเป็นแอปที่ถูกล็อกและยังไม่ปลด → เปิด LockActivity ให้ใส่รหัส
+ *
+ * วิธีหาแอปหน้าสุด:
+ *  - Android 5.0+ (API 21+): ใช้ UsageStatsManager (ต้องเปิดสิทธิ์ "Usage access")
+ *    เพราะ getRunningTasks คืนแค่ task ของแอปตัวเองตั้งแต่ Lollipop
+ *  - Android 4.x (API < 21): ใช้ getRunningTasks ได้ตามปกติ
  */
 class LockService : Service() {
 
     companion object {
         private const val NID = 101
+        private const val CH = "mdmlite"
         // แอปที่ปลดล็อกแล้วในรอบนี้ (เคลียร์เมื่อออกจากแอป)
         val unlocked = HashSet<String>()
         @Volatile var lockShowing = false
@@ -29,8 +38,8 @@ class LockService : Service() {
 
     private val handler = Handler()
     private var lastTop: String? = null
+    private var usm: UsageStatsManager? = null
 
-    @Suppress("DEPRECATION")
     private val poll = object : Runnable {
         override fun run() {
             checkTop()
@@ -42,6 +51,9 @@ class LockService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        if (Build.VERSION.SDK_INT >= 21) {
+            usm = runCatching { getSystemService("usagestats") as? UsageStatsManager }.getOrNull()
+        }
         goForeground()
         handler.post(poll)
     }
@@ -53,13 +65,9 @@ class LockService : Service() {
         super.onDestroy()
     }
 
-    @Suppress("DEPRECATION")
     private fun checkTop() {
         if (lockShowing) return
-        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val top = try {
-            am.getRunningTasks(1)?.firstOrNull()?.topActivity?.packageName
-        } catch (e: Exception) { null } ?: return
+        val top = topPackage() ?: return
 
         if (top == packageName) { lastTop = top; return }
 
@@ -76,16 +84,49 @@ class LockService : Service() {
         }
     }
 
-    @Suppress("DEPRECATION")
+    /** แพ็กเกจของแอปที่อยู่หน้าสุดตอนนี้ (null = หาไม่ได้/ไม่มีสิทธิ์) */
+    private fun topPackage(): String? {
+        if (Build.VERSION.SDK_INT >= 21) {
+            val u = usm ?: return null
+            return try {
+                val now = System.currentTimeMillis()
+                // ย้อนหลัง 1 ชั่วโมงเผื่อโพลล์แรกหลังบูต/หลังปลดล็อกจอ
+                val events = u.queryEvents(now - 3_600_000L, now + 1_000L)
+                val e = UsageEvents.Event()
+                var pkg: String? = null
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(e)
+                    if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) pkg = e.packageName
+                }
+                pkg
+            } catch (e: Exception) { null }
+        }
+        // Android 4.x
+        @Suppress("DEPRECATION")
+        return try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            am.getRunningTasks(1)?.firstOrNull()?.topActivity?.packageName
+        } catch (e: Exception) { null }
+    }
+
     private fun goForeground() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val nm = getSystemService(NotificationManager::class.java)
+            runCatching {
+                nm.createNotificationChannel(
+                    NotificationChannel(CH, "JRFB MDM Lite", NotificationManager.IMPORTANCE_MIN)
+                )
+            }
+        }
         val n: Notification = try {
-            val b = Notification.Builder(this)
-                .setContentTitle("JRFB MDM Lite")
+            val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH)
+                    else @Suppress("DEPRECATION") Notification.Builder(this)
+            b.setContentTitle("JRFB MDM Lite")
                 .setContentText("ป้องกันแอปทำงานอยู่")
                 .setSmallIcon(android.R.drawable.ic_lock_lock)
-            b.build()
+                .build()
         } catch (e: Exception) {
-            Notification()
+            @Suppress("DEPRECATION") Notification()
         }
         try { startForeground(NID, n) } catch (e: Exception) {}
     }
