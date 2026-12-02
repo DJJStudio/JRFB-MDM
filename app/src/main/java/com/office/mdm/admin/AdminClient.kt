@@ -45,6 +45,7 @@ object AdminClient {
     @Volatile var dlDone = 0L
     private var dlUri: Uri? = null
     private var dlOut: OutputStream? = null
+    private var dlFile: java.io.File? = null   // Android 9 (ไม่มี MediaStore.Downloads) เขียนไฟล์ตรง ๆ
 
     init {
         pinger.scheduleWithFixedDelay({ conn?.let { c -> runCatching { c.json(obj("ping")) }.onFailure { c.close() } } }, 15, 15, TimeUnit.SECONDS)
@@ -143,6 +144,17 @@ object AdminClient {
                 dlName = o.getString("name")
                 dlSize = o.optLong("size")
                 dlDone = 0
+                if (android.os.Build.VERSION.SDK_INT < 29) {
+                    // Android 9: โฟลเดอร์ Download สาธารณะ (ถ้าเขียนได้) ไม่งั้นโฟลเดอร์ของแอปเอง
+                    @Suppress("DEPRECATION")
+                    val pub = java.io.File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "OfficeMDM")
+                    val dir = if ((pub.isDirectory || pub.mkdirs()) && pub.canWrite()) pub
+                        else java.io.File(app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "OfficeMDM").apply { mkdirs() }
+                    val f = java.io.File(dir, dlName)
+                    dlFile = f
+                    dlOut = runCatching { f.outputStream() }.getOrNull()
+                    return
+                }
                 val cv = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, dlName)
                     put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OfficeMDM")
@@ -157,6 +169,12 @@ object AdminClient {
     }
 
     private fun finishDownload(ok: Boolean) {
+        dlFile?.let { f ->
+            runCatching { dlOut?.close() }
+            dlOut = null; dlFile = null; transferBusy = false
+            if (!ok) f.delete()
+            return
+        }
         val uri = dlUri ?: return
         runCatching { dlOut?.close() }
         dlOut = null

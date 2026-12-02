@@ -10,7 +10,7 @@ keystore/
 keystore.properties
 *.jks
 *.keystore
-jrfb-mdm-scanner-windows.zip
+jrfb-mdm-scanner.bat
 
 # built APKs / local artifacts
 *.apk

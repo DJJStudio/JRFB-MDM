@@ -58,7 +58,7 @@ jobs:
 
       - name: Package Windows scanner
         run: |
-          cd windows && zip -r ../jrfb-mdm-scanner-windows.zip . && cd ..
+          sh windows/make-single.sh jrfb-mdm-scanner.bat
 
       # ดาวน์โหลดได้จากแท็บ Actions ของทุก build
       - name: Upload artifacts
@@ -77,5 +77,5 @@ jobs:
           files: |
             jrfb-mdm.apk
             jrfb-mdm-lite.apk
-            jrfb-mdm-scanner-windows.zip
+            jrfb-mdm-scanner.bat
           generate_release_notes: true

@@ -94,7 +94,7 @@
   var dlLite = document.getElementById('dlLite');
   if (dlLite) dlLite.href = base + '/releases/latest/download/jrfb-mdm-lite.apk';
   var dlWin = document.getElementById('dlWin');
-  if (dlWin) dlWin.href = base + '/releases/latest/download/jrfb-mdm-scanner-windows.zip';
+  if (dlWin) dlWin.href = base + '/releases/latest/download/jrfb-mdm-scanner.bat';
 
   // ดึงข้อมูล release ล่าสุดมาแสดงเวอร์ชัน และปิดปุ่มถ้ายังไม่มี release
   fetch('https://api.github.com/repos/' + owner + '/' + repo + '/releases/latest')
