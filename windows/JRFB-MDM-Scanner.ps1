@@ -71,8 +71,18 @@ function Probe-Device($ip, $ports) {
         } catch {}
     }
     if ($ports -contains $KPORT) {
-        # Keyence: มีพอร์ต 8080 เปิด
-        return [pscustomobject]@{ Name='เครื่อง Keyence'; Type='Keyence (8080)'; Model='-'; Android='-'; IP=$ip; Url="http://$($ip):$KPORT" }
+        # Keyence: มีพอร์ต 8080 เปิด — อ่านชื่อ/รุ่น/ซีเรียลจาก /api/info (ไม่ต้องล็อกอิน)
+        $name = 'เครื่อง Keyence'; $model = '-'
+        try {
+            $k = Invoke-RestMethod -Uri "http://$($ip):$KPORT/api/info" -TimeoutSec 3
+            if ($k.name) {
+                $name = $k.name
+                # ชื่อยังเป็นค่าโรงงาน (= รุ่น) → ต่อท้าย 4 ตัวท้ายของซีเรียลให้แยกเครื่องได้
+                if ($k.serial -and $k.name -eq $k.model) { $name = "$($k.name) #$($k.serial.Substring([Math]::Max(0, $k.serial.Length - 4)))" }
+            }
+            if ($k.model) { $model = $k.model }
+        } catch {}
+        return [pscustomobject]@{ Name=$name; Type='Keyence (8080)'; Model=$model; Android='-'; IP=$ip; Url="http://$($ip):$KPORT" }
     }
     return $null
 }

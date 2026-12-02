@@ -146,7 +146,8 @@ class DeviceListActivity : AppCompatActivity() {
                     pool.execute {
                         val port = if (d.web != null) keyencePort else WEB_PORT
                         if (portOpen(d.host, port, timeout)) {
-                            val dev = if (d.web != null) d else (probePing(d.host) ?: d)
+                            val dev = if (d.web != null) d.copy(name = keyenceName(d.host) ?: d.name)
+                                else (probePing(d.host) ?: d)
                             runOnUiThread { addFound(k, dev) }
                         }
                     }
@@ -256,11 +257,28 @@ class DeviceListActivity : AppCompatActivity() {
             return true
         }
         if (portOpen(ip, keyencePort, timeout)) {
-            runOnUiThread { addFound("k_$ip", Dev("Keyence $ip", ip, keyencePort, "http://$ip:$keyencePort")) }
+            val name = keyenceName(ip) ?: "Keyence $ip"
+            runOnUiThread { addFound("k_$ip", Dev(name, ip, keyencePort, "http://$ip:$keyencePort")) }
             return true
         }
         return false
     }
+
+    /**
+     * ชื่อเครื่อง Keyence จาก /api/info (ไม่ต้องล็อกอิน) — ถ้าชื่อยังเป็นค่าโรงงาน (= รุ่น)
+     * ต่อท้าย 4 ตัวท้ายของซีเรียล เช่น "BT-A2000 #1738" ให้แยกเครื่องได้
+     */
+    private fun keyenceName(ip: String): String? = try {
+        val c = URL("http://$ip:$keyencePort/api/info").openConnection() as HttpURLConnection
+        c.connectTimeout = 1500; c.readTimeout = 2500
+        val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+        val name = o.optString("name"); val model = o.optString("model"); val serial = o.optString("serial")
+        when {
+            name.isEmpty() -> null
+            name == model && serial.length >= 4 -> "$name #${serial.takeLast(4)}"
+            else -> name
+        }
+    } catch (_: Exception) { null }
 
     /** ยืนยันว่าเป็น JRFB MDM + อ่านชื่อเครื่องจาก /ping (เชื่อมต่อจริงผ่านพอร์ต TCP $MDM_PORT) */
     private fun probePing(ip: String): Dev? = try {
