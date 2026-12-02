@@ -48,6 +48,7 @@ class DeviceListActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        loadKnown()
         screen {
             text("JRFB MDM – IT Admin", 22f, true)
             text("แตะชื่อเครื่องเพื่อเชื่อมต่อ")
@@ -90,6 +91,7 @@ class DeviceListActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         startDiscovery()
+        probeKnown()
     }
 
     override fun onStop() {
@@ -97,16 +99,93 @@ class DeviceListActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    // ---------------- เครื่องที่เคยเจอ (จำไว้ แม้ตอนนี้หลับ/ไม่ตอบ) ----------------
+
+    private val known = linkedMapOf<String, Dev>()
+
+    private fun loadKnown() {
+        known.clear()
+        val o = Prefs.knownDevices(this)
+        o.keys().forEach { k ->
+            val d = o.optJSONObject(k) ?: return@forEach
+            known[k] = Dev(d.optString("name"), d.optString("host"), d.optInt("port", MDM_PORT),
+                d.optString("web").ifEmpty { null })
+        }
+    }
+
+    private fun saveKnown() {
+        val o = JSONObject()
+        known.forEach { (k, d) ->
+            o.put(k, JSONObject().put("name", d.name).put("host", d.host).put("port", d.port).put("web", d.web ?: ""))
+        }
+        Prefs.setKnownDevices(this, o)
+    }
+
+    /** เจอเครื่อง (จากสแกน/ค้นหาอัตโนมัติ) → ขึ้นรายการ + จำไว้ (ต้องเรียกบน UI thread) */
+    private fun addFound(key: String, d: Dev) {
+        // ค้นหาอัตโนมัติใช้ IP เป็น key — กันซ้ำกับรายการที่จำไว้ของเครื่องเดียวกัน
+        found[key] = d
+        val old = known[key]
+        // ชื่อจากสแกนที่ /ping ตอบไม่ทัน = IP — อย่าเอาไปทับชื่อจริงที่จำไว้
+        val keep = if (old != null && d.name == d.host) d.copy(name = old.name) else d
+        known[key] = keep
+        if (keep != d) found[key] = keep
+        saveKnown()
+        renderList()
+    }
+
+    /** เช็กเครื่องที่จำไว้ทีละเครื่อง (2 รอบ ให้เวลาเครื่องที่ WiFi หลับตื่นขึ้นมาตอบ) */
+    private fun probeKnown() {
+        val targets = known.entries.filter { it.key !in found }.map { it.key to it.value }
+        if (targets.isEmpty()) return
+        thread {
+            for (timeout in listOf(1500, 3000)) {
+                val pool = Executors.newFixedThreadPool(16)
+                targets.forEach { (k, d) ->
+                    if (k in found) return@forEach
+                    pool.execute {
+                        val port = if (d.web != null) keyencePort else WEB_PORT
+                        if (portOpen(d.host, port, timeout)) {
+                            val dev = if (d.web != null) d else (probePing(d.host) ?: d)
+                            runOnUiThread { addFound(k, dev) }
+                        }
+                    }
+                }
+                pool.shutdown()
+                runCatching { pool.awaitTermination(30, TimeUnit.SECONDS) }
+            }
+        }
+    }
+
     private fun renderList() {
         list.removeAllViews()
-        if (found.isEmpty()) {
+        val offline = known.filterKeys { it !in found }
+        if (found.isEmpty() && offline.isEmpty()) {
             list.text("(ยังไม่พบ — ตรวจว่าเครื่องพนักงานเปิด Agent และอยู่ Wi-Fi เดียวกัน)", 13f)
         }
-        found.values.forEach { d ->
-            if (d.web != null) {
-                list.row { button("🟣 ${d.name}\n${d.host} · Keyence (เปิดเว็บ)") { openWeb(d.web) } }
+        found.forEach { (k, d) -> devButton(k, d, online = true) }
+        if (offline.isNotEmpty()) {
+            list.text("เครื่องที่เคยเจอ (ตอนนี้ไม่ตอบ — อาจจอดับ/WiFi หลับ ลองแตะเชื่อมต่อได้ · กดค้างเพื่อลบ)", 12f)
+            offline.forEach { (k, d) -> devButton(k, d, online = false) }
+        }
+    }
+
+    private fun devButton(key: String, d: Dev, online: Boolean) {
+        val dot = if (online) "🟢" else "⚪"
+        list.row {
+            val b = if (d.web != null) {
+                button("$dot 🟣 ${d.name}\n${d.host} · Keyence (เปิดเว็บ)") { openWeb(d.web) }
             } else {
-                list.row { button("📱 ${d.name}\n${d.host}") { askPin(d) } }
+                button("$dot 📱 ${d.name}\n${d.host}") { askPin(d) }
+            }
+            b.setOnLongClickListener {
+                androidx.appcompat.app.AlertDialog.Builder(this@DeviceListActivity)
+                    .setMessage("ลบ ${d.name} (${d.host}) ออกจากรายการที่จำไว้?")
+                    .setPositiveButton("ลบ") { _, _ ->
+                        known.remove(key); found.remove(key); saveKnown(); renderList()
+                    }
+                    .setNegativeButton("ยกเลิก", null).show()
+                true
             }
         }
     }
@@ -173,14 +252,11 @@ class DeviceListActivity : AppCompatActivity() {
         if (portOpen(ip, WEB_PORT, timeout)) {
             // พอร์ตเปิดแต่ /ping ตอบช้า/พัง ก็ยังโชว์ (ใช้ IP เป็นชื่อ) ไม่ทิ้งเครื่อง
             val dev = probePing(ip) ?: probePing(ip) ?: Dev(ip, ip, MDM_PORT)
-            runOnUiThread { found[ip] = dev; renderList() }
+            runOnUiThread { addFound(ip, dev) }
             return true
         }
         if (portOpen(ip, keyencePort, timeout)) {
-            runOnUiThread {
-                found["k_$ip"] = Dev("Keyence $ip", ip, keyencePort, "http://$ip:$keyencePort")
-                renderList()
-            }
+            runOnUiThread { addFound("k_$ip", Dev("Keyence $ip", ip, keyencePort, "http://$ip:$keyencePort")) }
             return true
         }
         return false
@@ -202,6 +278,7 @@ class DeviceListActivity : AppCompatActivity() {
         found.clear()
         renderList()
         startDiscovery()
+        probeKnown()
     }
 
     private fun startDiscovery() {
@@ -255,7 +332,7 @@ class DeviceListActivity : AppCompatActivity() {
                 runOnUiThread {
                     val host = s.host?.hostAddress
                     if (host != null) {
-                        found[host] = Dev(s.serviceName, host, s.port)
+                        addFound(host, Dev(s.serviceName, host, s.port))
                         renderList()
                     }
                     resolving = false

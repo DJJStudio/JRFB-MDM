@@ -56,4 +56,11 @@ object Prefs {
         val l = (listOf(host) + lastHosts(c).filter { it != host }).take(10)
         p(c).edit().putString("hosts", l.joinToString(",")).apply()
     }
+
+    /** Admin: เครื่องที่เคยเจอ (key -> {name, host, port, web}) — โชว์ค้างไว้แม้ตอนนี้เครื่องหลับ */
+    fun knownDevices(c: Context): org.json.JSONObject =
+        runCatching { org.json.JSONObject(p(c).getString("known_devs", "{}") ?: "{}") }.getOrDefault(org.json.JSONObject())
+
+    fun setKnownDevices(c: Context, o: org.json.JSONObject) =
+        p(c).edit().putString("known_devs", o.toString()).apply()
 }
