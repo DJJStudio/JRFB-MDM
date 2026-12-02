@@ -143,30 +143,20 @@ class DeviceListActivity : AppCompatActivity() {
         scanning = true
         scanStatus.text = "กำลังสแกน $prefix.0/24 (JRFB $WEB_PORT + Keyence $keyencePort)…"
         thread {
-            val pool = Executors.newFixedThreadPool(64)
-            for (i in 1..254) {
-                val ip = "$prefix.$i"
-                pool.execute {
-                    // JRFB MDM (พอร์ต 6606)
-                    val jrfb = try {
-                        Socket().use { s -> s.connect(InetSocketAddress(ip, WEB_PORT), 400) }; true
-                    } catch (_: Exception) { false }
-                    if (jrfb) {
-                        val dev = probePing(ip)
-                        if (dev != null) { runOnUiThread { found[ip] = dev; renderList() }; return@execute }
-                    }
-                    // Keyence (พอร์ต 8080)
-                    val keyence = try {
-                        Socket().use { s -> s.connect(InetSocketAddress(ip, keyencePort), 400) }; true
-                    } catch (_: Exception) { false }
-                    if (keyence) runOnUiThread {
-                        found["k_$ip"] = Dev("Keyence $ip", ip, keyencePort, "http://$ip:$keyencePort")
-                        renderList()
-                    }
+            // สแกน 2 รอบ: รอบแรกเร็ว, รอบสองให้เวลานานขึ้นเฉพาะ IP ที่ยังไม่เจอ
+            // (มือถือที่ Wi-Fi อยู่โหมดประหยัดพลังงานมักตอบช้ากว่า 0.4 วิ จนหลุดจากรายการ)
+            val hit = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            for ((pass, timeout) in listOf(1 to 1000, 2 to 2500)) {
+                if (pass == 2) runOnUiThread { scanStatus.text = "สแกน $prefix.0/24 รอบสอง (เครื่องที่ตอบช้า)…" }
+                val pool = Executors.newFixedThreadPool(64)
+                for (i in 1..254) {
+                    val ip = "$prefix.$i"
+                    if (ip in hit) continue
+                    pool.execute { if (probeHost(ip, timeout)) hit.add(ip) }
                 }
+                pool.shutdown()
+                runCatching { pool.awaitTermination(60, TimeUnit.SECONDS) }
             }
-            pool.shutdown()
-            runCatching { pool.awaitTermination(30, TimeUnit.SECONDS) }
             runOnUiThread {
                 scanning = false
                 scanStatus.text = "สแกน $prefix.0/24 เสร็จ — พบรวม ${found.size} เครื่อง (แตะเพื่อเชื่อมต่อ)"
@@ -174,10 +164,32 @@ class DeviceListActivity : AppCompatActivity() {
         }
     }
 
+    private fun portOpen(ip: String, port: Int, timeout: Int) = try {
+        Socket().use { s -> s.connect(InetSocketAddress(ip, port), timeout) }; true
+    } catch (_: Exception) { false }
+
+    /** เช็ก IP เดียว: JRFB MDM (6606) ก่อน ไม่ใช่ค่อยเช็ก Keyence (8080) — คืน true ถ้าเจอ */
+    private fun probeHost(ip: String, timeout: Int): Boolean {
+        if (portOpen(ip, WEB_PORT, timeout)) {
+            // พอร์ตเปิดแต่ /ping ตอบช้า/พัง ก็ยังโชว์ (ใช้ IP เป็นชื่อ) ไม่ทิ้งเครื่อง
+            val dev = probePing(ip) ?: probePing(ip) ?: Dev(ip, ip, MDM_PORT)
+            runOnUiThread { found[ip] = dev; renderList() }
+            return true
+        }
+        if (portOpen(ip, keyencePort, timeout)) {
+            runOnUiThread {
+                found["k_$ip"] = Dev("Keyence $ip", ip, keyencePort, "http://$ip:$keyencePort")
+                renderList()
+            }
+            return true
+        }
+        return false
+    }
+
     /** ยืนยันว่าเป็น JRFB MDM + อ่านชื่อเครื่องจาก /ping (เชื่อมต่อจริงผ่านพอร์ต TCP $MDM_PORT) */
     private fun probePing(ip: String): Dev? = try {
         val c = URL("http://$ip:$WEB_PORT/ping").openConnection() as HttpURLConnection
-        c.connectTimeout = 700; c.readTimeout = 1000
+        c.connectTimeout = 1500; c.readTimeout = 2500
         val body = c.inputStream.bufferedReader().use { it.readText() }
         val o = JSONObject(body)
         if (o.optString("app") == "JRFB MDM") Dev(o.optString("name", ip), ip, MDM_PORT) else null
