@@ -194,7 +194,21 @@ class RemoteInputService : AccessibilityService() {
             }
             return true
         }
-        if (pkg in Prefs.kioskApps(this)) return false
+        val allowed = Prefs.kioskApps(this)
+        if (pkg in allowed) return false
+        // กล่องแนะนำรหัสผ่าน (Autofill) ที่ฝังบนคีย์บอร์ด ตอนกดช่อง password — ไม่ใช่แอป
+        if (pkg.contains("ext.services") || pkg.contains("autofill", ignoreCase = true)) return false
+        // หน้าต่างที่ active จริงยังเป็นแอปที่อนุญาต → เหตุการณ์มาจาก popup/ส่วนฝัง ไม่ต้องดีด
+        val activePkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+        if (activePkg != null && activePkg != pkg &&
+            (activePkg == packageName || activePkg in allowed || activePkg in imePkgs)) {
+            // กันพลาด: ถ้าอีกครู่แอปนั้นกลายเป็นหน้าต่างหลักจริง ค่อยดีด
+            main.postDelayed({
+                val now = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+                if (now == pkg && Kiosk.active(this)) enforceKiosk(pkg, cls)
+            }, 600)
+            return false
+        }
         // แอปที่ไม่อนุญาต (รวมถึงการตั้งค่า/หน้าโฮมเดิม) → ดีดกลับหน้า Kiosk
         val now = SystemClock.uptimeMillis()
         if (now - lastKioskKick > 700) {
