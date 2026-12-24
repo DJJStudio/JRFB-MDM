@@ -79,6 +79,8 @@ class AgentSession(private val svc: AgentService, private val conn: Conn) : Thre
             when (o.getString("t")) {
                 "ping" -> send("pong")
                 "info" -> conn.json(info())
+                "get_config" -> conn.json(getConfig())
+                "set_config" -> setConfig(o)
 
                 // ----- หน้าจอ -----
                 "screen_start" -> {
@@ -131,6 +133,48 @@ class AgentSession(private val svc: AgentService, private val conn: Conn) : Thre
         } catch (e: Exception) {
             err(e.message ?: e.toString())
         }
+    }
+
+    // ---------------- คัดลอกการตั้งค่า ----------------
+
+    private fun getConfig(): JSONObject = JSONObject().apply {
+        put("t", "config")
+        put("name", Prefs.deviceName(svc))
+        put("kiosk_on", Prefs.kioskOn(svc))
+        put("kiosk_apps", JSONArray(Prefs.kioskApps(svc).sorted()))
+        put("locked_apps", JSONArray(Prefs.lockedApps(svc).sorted()))
+        put("pin_hash", Prefs.pinHash(svc))
+        put("recovery_hash", Prefs.recoveryHash(svc))
+    }
+
+    private fun JSONArray.toSet(): Set<String> = (0 until length()).map { getString(it) }.toSet()
+
+    private fun setConfig(o: JSONObject) {
+        val pm = svc.packageManager
+        fun installed(p: String) = runCatching { pm.getPackageInfo(p, 0); true }.getOrDefault(false)
+        val kiosk = o.optJSONArray("kiosk_apps")?.toSet()
+        val locked = o.optJSONArray("locked_apps")?.toSet()
+        val missing = ((kiosk ?: emptySet()) + (locked ?: emptySet())).filterNot { installed(it) }.sorted()
+        kiosk?.let { Prefs.setKioskApps(svc, it) }
+        locked?.let { Prefs.setLockedApps(svc, it) }
+        if (o.optBoolean("copy_pin")) {
+            o.optString("pin_hash").takeIf { it.isNotEmpty() }?.let { Prefs.setPinHash(svc, it) }
+            o.optString("recovery_hash").takeIf { it.isNotEmpty() }?.let { Prefs.setRecoveryHash(svc, it) }
+        }
+        var kioskMsg = ""
+        if (o.has("kiosk_on")) {
+            val want = o.getBoolean("kiosk_on")
+            if (want) kioskMsg = Kiosk.enable(svc)
+            else if (Prefs.kioskOn(svc)) { Kiosk.disable(svc); kioskMsg = "ปิดโหมด Kiosk แล้ว" }
+        }
+        // หน้า Kiosk ที่เปิดค้างอยู่ → โหลดรายการแอปใหม่
+        if (Kiosk.active(svc)) main.post {
+            runCatching {
+                svc.startActivity(android.content.Intent(svc, KioskActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            }
+        }
+        send("ok", "op" to "set_config", "missing" to JSONArray(missing), "kiosk" to kioskMsg)
     }
 
     // ---------------- info ----------------

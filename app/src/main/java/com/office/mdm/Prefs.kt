@@ -16,6 +16,9 @@ object Prefs {
     fun pinHash(c: Context): String = p(c).getString("pin_hash", "") ?: ""
     fun setPin(c: Context, pin: String) = p(c).edit().putString("pin_hash", sha256(pin)).apply()
     fun checkPin(c: Context, pin: String) = pinHash(c).isNotEmpty() && sha256(pin) == pinHash(c)
+    /** ตั้ง hash ตรง ๆ (คัดลอกการตั้งค่าจากเครื่องอื่น) */
+    fun setPinHash(c: Context, h: String) = p(c).edit().putString("pin_hash", h).apply()
+    fun setRecoveryHash(c: Context, h: String) = p(c).edit().putString("recovery_hash", h).apply()
 
     /** รหัสกู้คืนของ IT (เก็บเฉพาะ hash) — ใช้รีเซ็ตรหัสผ่านเมื่อลืม พนักงานไม่รู้รหัสนี้ */
     fun recoveryHash(c: Context): String = p(c).getString("recovery_hash", "") ?: ""
@@ -63,4 +66,11 @@ object Prefs {
 
     fun setKnownDevices(c: Context, o: org.json.JSONObject) =
         p(c).edit().putString("known_devs", o.toString()).apply()
+
+    /** Admin: การตั้งค่าที่คัดลอกไว้จากเครื่องต้นแบบ (ไว้วางใส่เครื่องอื่น) */
+    fun configClip(c: Context): org.json.JSONObject? =
+        runCatching { org.json.JSONObject(p(c).getString("cfg_clip", "") ?: "") }.getOrNull()
+
+    fun setConfigClip(c: Context, o: org.json.JSONObject) =
+        p(c).edit().putString("cfg_clip", o.toString()).apply()
 }
