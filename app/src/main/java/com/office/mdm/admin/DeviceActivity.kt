@@ -37,6 +37,7 @@ class DeviceActivity : AppCompatActivity() {
                             root = o.optString("root", root)
                             infoView.text = buildString {
                                 append("รุ่น: ${o.optString("model")}  (Android ${o.optString("android")})\n")
+                                append("JRFB MDM: ${o.optString("ver").ifEmpty { "1.6.17 หรือเก่ากว่า" }}\n")
                                 append("IP: ${o.optString("ip")}\n")
                                 append("แบตเตอรี่: ${o.optInt("battery")}%${if (o.optBoolean("charging")) " ⚡ชาร์จอยู่" else ""}\n")
                                 append("พื้นที่ว่าง: ${fmtSize(o.optLong("free"))} / ${fmtSize(o.optLong("total"))}\n")
@@ -62,6 +63,7 @@ class DeviceActivity : AppCompatActivity() {
                         "ok" -> when (o.optString("op")) {
                             "lock" -> toast("ล็อกหน้าจอแล้ว")
                             "reboot" -> toast("กำลังรีบูตเครื่อง…")
+                            "update" -> { waiting = ""; toast(o.optString("msg")) }
                             "set_config" -> {
                                 waiting = ""
                                 if (pendingPin.isNotEmpty()) { Prefs.savePin(this, AdminClient.host, pendingPin); pendingPin = "" }
@@ -124,11 +126,11 @@ class DeviceActivity : AppCompatActivity() {
     /** เครื่องที่ยังเป็น MDM เวอร์ชันเก่าจะเงียบ — เตือนถ้าไม่ตอบ */
     private var waiting = ""
     private var pendingPin = ""
-    private fun waitReply(op: String) {
+    private fun waitReply(op: String, minVer: String = "1.6.16", ms: Long = 5000) {
         waiting = op
         infoView.postDelayed({
-            if (waiting == op) { waiting = ""; toast("เครื่องนี้ไม่ตอบ — ต้องอัปเดต JRFB MDM เป็น 1.6.16 ขึ้นไป") }
-        }, 5000)
+            if (waiting == op) { waiting = ""; toast("เครื่องนี้ไม่ตอบ — ต้องอัปเดต JRFB MDM เป็น $minVer ขึ้นไป") }
+        }, ms)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -156,6 +158,18 @@ class DeviceActivity : AppCompatActivity() {
             row {
                 button("📋 คัดลอกการตั้งค่า") { waitReply("config"); AdminClient.send("get_config") }
                 button("📥 วางการตั้งค่า") { paste() }
+            }
+            button("⬆️ อัปเดต JRFB MDM เครื่องนี้") {
+                AlertDialog.Builder(this@DeviceActivity)
+                    .setMessage("ให้เครื่องนี้โหลด JRFB MDM เวอร์ชันล่าสุดจาก GitHub แล้วติดตั้ง?\n\n" +
+                        "• Android 12 ขึ้นไป: ติดตั้งเงียบ ไม่ต้องกดอะไร\n" +
+                        "• ต่ำกว่านั้น: จะขึ้นหน้าต่าง \"ติดตั้ง\" ให้คนที่เครื่องกดยืนยัน\n" +
+                        "การเชื่อมต่อจะหลุดตอนติดตั้ง")
+                    .setPositiveButton("อัปเดต") { _, _ ->
+                        waitReply("update", "1.6.18", 15000)
+                        AdminClient.send("update")
+                    }
+                    .setNegativeButton("ยกเลิก", null).show()
             }
             button("♻ รีบูตเครื่อง") {
                 AlertDialog.Builder(this@DeviceActivity)

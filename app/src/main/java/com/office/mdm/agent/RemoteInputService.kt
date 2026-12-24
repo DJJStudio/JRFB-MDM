@@ -196,6 +196,8 @@ class RemoteInputService : AccessibilityService() {
         }
         val allowed = Prefs.kioskApps(this)
         if (pkg in allowed) return false
+        // หน้าต่าง "ติดตั้ง" ตอน IT สั่งอัปเดต JRFB MDM (เครื่องที่ติดตั้งเงียบไม่ได้) — ปล่อยชั่วคราว
+        if (pkg.contains("packageinstaller") && SystemClock.uptimeMillis() < Updater.promptUntil) return false
         // กล่องแนะนำรหัสผ่าน (Autofill) ที่ฝังบนคีย์บอร์ด ตอนกดช่อง password — ไม่ใช่แอป
         if (pkg.contains("ext.services") || pkg.contains("autofill", ignoreCase = true)) return false
         // หน้าต่างที่ active จริงยังเป็นแอปที่อนุญาต → เหตุการณ์มาจาก popup/ส่วนฝัง ไม่ต้องดีด

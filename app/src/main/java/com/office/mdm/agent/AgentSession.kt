@@ -81,6 +81,12 @@ class AgentSession(private val svc: AgentService, private val conn: Conn) : Thre
                 "info" -> conn.json(info())
                 "get_config" -> conn.json(getConfig())
                 "set_config" -> setConfig(o)
+                "update" -> Updater.remote(svc) { ok, msg ->
+                    // callback มาบน UI thread — ห้ามเขียน socket บน main
+                    thread(name = "mdm-update-reply") {
+                        runCatching { if (ok) send("ok", "op" to "update", "msg" to msg) else err(msg) }
+                    }
+                }
 
                 // ----- หน้าจอ -----
                 "screen_start" -> {
@@ -202,6 +208,7 @@ class AgentSession(private val svc: AgentService, private val conn: Conn) : Thre
             "files" to Perms.hasFiles(svc),
             "admin" to dpm.isAdminActive(admin),
             "owner" to dpm.isDeviceOwnerApp(svc.packageName),
+            "ver" to com.office.mdm.BuildConfig.VERSION_NAME,
         )
     }
 
