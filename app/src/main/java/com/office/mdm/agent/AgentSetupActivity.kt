@@ -227,33 +227,7 @@ class AgentSetupActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun checkUpdate() {
-        toast("กำลังตรวจอัปเดต…")
-        Updater.check(this) { info, err ->
-            when {
-                err != null -> toast("ตรวจอัปเดตไม่ได้: $err")
-                info == null -> toast("ใช้เวอร์ชันล่าสุดแล้ว (${BuildConfig.VERSION_NAME})")
-                else -> android.app.AlertDialog.Builder(this)
-                    .setTitle("มีอัปเดต ${info.tag}")
-                    .setMessage(if (info.notes.isBlank()) "ดาวน์โหลดและติดตั้งเวอร์ชันใหม่?" else info.notes.take(400))
-                    .setPositiveButton("อัปเดต") { _, _ -> doUpdate(info.apkUrl) }
-                    .setNegativeButton("ภายหลัง", null)
-                    .show()
-            }
-        }
-    }
-
-    private fun doUpdate(url: String) {
-        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-            toast("อนุญาต \"ติดตั้งแอปที่ไม่รู้จัก\" ให้ JRFB MDM ก่อน")
-            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
-            return
-        }
-        toast("กำลังดาวน์โหลด…")
-        Updater.downloadAndInstall(this, url, { p -> if (p % 25 == 0) toast("ดาวน์โหลด $p%") }, { err ->
-            if (err != null) toast("อัปเดตไม่สำเร็จ: $err")
-        })
-    }
+    private fun checkUpdate() = Updater.prompt(this)
 
     override fun onResume() {
         super.onResume()

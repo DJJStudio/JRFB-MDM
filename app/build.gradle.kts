@@ -25,8 +25,8 @@ android {
         applicationId = "com.office.mdm"
         minSdk = 28
         targetSdk = 36
-        versionCode = 22
-        versionName = "1.6.16"
+        versionCode = 23
+        versionName = "1.6.17"
     }
 
     signingConfigs {

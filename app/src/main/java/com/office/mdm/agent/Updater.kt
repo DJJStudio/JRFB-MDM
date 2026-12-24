@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.office.mdm.BuildConfig
+import com.office.mdm.toast
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -90,6 +91,41 @@ object Updater {
                 ui.post { onDone(e.message ?: e.toString()) }
             }
         }
+    }
+
+    /** ปุ่ม "ตรวจหาอัปเดต" — ใช้ได้ทั้งหน้าเครื่องพนักงานและหน้า Admin */
+    fun prompt(act: android.app.Activity) {
+        act.toast("กำลังตรวจอัปเดต…")
+        check(act) { info, err ->
+            when {
+                err != null -> act.toast("ตรวจอัปเดตไม่ได้: $err")
+                info == null -> act.toast("ใช้เวอร์ชันล่าสุดแล้ว (${BuildConfig.VERSION_NAME})")
+                else -> android.app.AlertDialog.Builder(act)
+                    .setTitle("มีอัปเดต ${info.tag}")
+                    .setMessage("เวอร์ชันนี้: ${BuildConfig.VERSION_NAME}\n\n" +
+                        (if (info.notes.isBlank()) "ดาวน์โหลดและติดตั้งเวอร์ชันใหม่?" else info.notes.take(400)))
+                    .setPositiveButton("อัปเดต") { _, _ -> install(act, info.apkUrl) }
+                    .setNegativeButton("ภายหลัง", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun install(act: android.app.Activity, url: String) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !act.packageManager.canRequestPackageInstalls()) {
+            act.toast("อนุญาต \"ติดตั้งแอปที่ไม่รู้จัก\" ให้ JRFB MDM ก่อน")
+            runCatching {
+                act.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${act.packageName}")))
+            }
+            return
+        }
+        act.toast("กำลังดาวน์โหลด…")
+        var last = -1
+        downloadAndInstall(act, url, { p ->
+            val step = p / 25
+            if (step != last) { last = step; if (p > 0) act.toast("ดาวน์โหลด $p%") }
+        }, { err -> if (err != null) act.toast("อัปเดตไม่สำเร็จ: $err") })
     }
 
     private fun httpGet(url: String): String {

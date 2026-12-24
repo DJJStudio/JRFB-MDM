@@ -80,6 +80,9 @@ class DeviceListActivity : AppCompatActivity() {
             text("ต้องให้ VLAN route ถึงกัน และเปิดพอร์ต $WEB_PORT/$MDM_PORT ระหว่างวง", 12f)
 
             text("")
+            button("⬆️ ตรวจหาอัปเดตจาก GitHub (เวอร์ชันนี้ ${com.office.mdm.BuildConfig.VERSION_NAME})") {
+                com.office.mdm.agent.Updater.prompt(this@DeviceListActivity)
+            }
             button("เปลี่ยนโหมดเครื่อง") {
                 Prefs.setRole(this@DeviceListActivity, null)
                 startActivity(Intent(this@DeviceListActivity, MainActivity::class.java))
