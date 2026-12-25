@@ -183,7 +183,9 @@ class RemoteInputService : AccessibilityService() {
         if (pkg.contains("permissioncontroller") || pkg == "android") return false // กล่องขอสิทธิ์/ระบบของแอปที่อนุญาต
         if (pkg.contains("systemui")) {
             // กล่อง "แชร์หน้าจอ" ตอน IT ดูจอระยะไกล — ห้ามกดย้อนกลับ ไม่งั้นกล่องถูกยกเลิกทุกครั้ง
-            if (cls.contains("MediaProjection", ignoreCase = true) ||
+            // กล่อง "อนุญาต USB debugging" ตอน IT เสียบสายลงแอป — ห้ามปิด
+            if (cls.contains("UsbDebugging", ignoreCase = true) ||
+                cls.contains("MediaProjection", ignoreCase = true) ||
                 SystemClock.uptimeMillis() < autoAcceptUntil) return true
             // แถบแจ้งเตือน/ตั้งค่าด่วน (เปิด-ปิด WiFi) — พับกลับ (ยกเว้นหน้าล็อกจอ)
             val km = getSystemService(android.app.KeyguardManager::class.java)
@@ -196,8 +198,10 @@ class RemoteInputService : AccessibilityService() {
         }
         val allowed = Prefs.kioskApps(this)
         if (pkg in allowed) return false
-        // หน้าต่าง "ติดตั้ง" ตอน IT สั่งอัปเดต JRFB MDM (เครื่องที่ติดตั้งเงียบไม่ได้) — ปล่อยชั่วคราว
-        if (pkg.contains("packageinstaller") && SystemClock.uptimeMillis() < Updater.promptUntil) return false
+        // หน้าต่าง "ติดตั้ง/อัปเดต" ของระบบ — แอปที่อนุญาต (เช่น OneBiz) อัปเดตตัวเองผ่านหน้านี้
+        // ปล่อยได้: ติดตั้งได้เฉพาะแอปที่ IT เปิด "ติดตั้งแอปที่ไม่รู้จัก" ไว้ให้แล้ว
+        // (หน้าตั้งค่าที่ใช้เปิดสิทธิ์นั้นยังถูก Kiosk ปิดอยู่)
+        if (pkg.contains("packageinstaller")) return false
         // กล่องแนะนำรหัสผ่าน (Autofill) ที่ฝังบนคีย์บอร์ด ตอนกดช่อง password — ไม่ใช่แอป
         if (pkg.contains("ext.services") || pkg.contains("autofill", ignoreCase = true)) return false
         // หน้าต่างที่ active จริงยังเป็นแอปที่อนุญาต → เหตุการณ์มาจาก popup/ส่วนฝัง ไม่ต้องดีด
